@@ -1,6 +1,6 @@
 # open-vscode
 
-Two one-page redirects, for links that GitHub keeps clickable to custom URL schemes that it otherwise drops when it renders Markdown, since it keeps only `https` (and a few others, never a scheme it does not recognize).
+Three one-page redirects, for links that GitHub keeps clickable to custom URL schemes that it otherwise drops when it renders Markdown, since it keeps only `https` (and a few others, never a scheme it does not recognize).
 
 ## Open a folder in VS Code
 
@@ -24,3 +24,14 @@ https://caiwei-stanford.github.io/open-vscode/attach.html#session-name
 
 - The session name stays on your computer, the same as the VS Code redirect's path.
 - The page opens nothing but a plain word made of letters, digits, `_` and `-`. Anything else just shows its instructions.
+
+## Open a note in Evernote
+
+```
+https://caiwei-stanford.github.io/open-vscode/evernote.html#user/shard/note-id/note-id
+```
+
+`evernote.html` and `evernote.js` turn the part after `#`, which is a note's internal link without its `evernote:///view/` (Evernote's Copy Internal Link), into `evernote:///view/user/shard/note-id/note-id` and send your browser there. The browser asks whether to open the Evernote app, which then opens that note. This works only on a computer that has the Evernote app and that note in its account.
+
+- The note's link stays on your computer, the same as the other redirects' paths and names: browsers never send the part after `#` to a server.
+- The page opens nothing but an `evernote:///view/` path made of letters, digits, `_`, `-` and `/`. Anything else just shows its instructions.
