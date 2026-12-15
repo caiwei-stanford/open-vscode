@@ -1,0 +1,1875 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Team-Git Web View</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --bg-subtle: #f6f8fa;
+  --card-bg: #f6f8fa;
+  --lane-bg: rgba(128, 128, 128, 0.07);
+  --fg: #1f2328;
+  --muted: #59636e;
+  --border: rgba(31, 35, 40, 0.15);
+  --border-soft: rgba(31, 35, 40, 0.09);
+  --hover: rgba(31, 35, 40, 0.05);
+  --focus: #0969da;
+  --link: #0969da;
+  --code-bg: rgba(128, 128, 128, 0.13);
+  --badge-bg: #eaeef2;
+  --badge-fg: #1f2328;
+  --btn-bg: #0969da;
+  --btn-fg: #ffffff;
+  --btn-hover: #0860ca;
+  --btn2-bg: #eaeef2;
+  --btn2-fg: #1f2328;
+  --btn2-hover: #dde3e9;
+  --bar: #2563eb;
+  --bar-zero: rgba(128, 128, 128, 0.25);
+  --warn: #bf8803;
+  --danger: #b45353;
+  --ok: #2e7d59;
+  --partial: #b7791f;
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1e1e1e;
+    --bg-subtle: #252526;
+    --card-bg: #252526;
+    --lane-bg: rgba(255, 255, 255, 0.04);
+    --fg: #d4d4d4;
+    --muted: #9da5b4;
+    --border: rgba(255, 255, 255, 0.15);
+    --border-soft: rgba(255, 255, 255, 0.08);
+    --hover: rgba(255, 255, 255, 0.06);
+    --focus: #4ea1ff;
+    --link: #58a6ff;
+    --code-bg: rgba(255, 255, 255, 0.09);
+    --badge-bg: #333842;
+    --badge-fg: #e2e8f0;
+    --btn-bg: #2563eb;
+    --btn-fg: #ffffff;
+    --btn-hover: #3b82f6;
+    --btn2-bg: #2d3139;
+    --btn2-fg: #d4d4d4;
+    --btn2-hover: #383d47;
+    --bar: #60a5fa;
+    --bar-zero: rgba(255, 255, 255, 0.18);
+    --warn: #e0a84a;
+    --danger: #e08585;
+    --ok: #5cbf8a;
+    --partial: #e0a84a;
+    --shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1e1e1e;
+  --bg-subtle: #252526;
+  --card-bg: #252526;
+  --lane-bg: rgba(255, 255, 255, 0.04);
+  --fg: #d4d4d4;
+  --muted: #9da5b4;
+  --border: rgba(255, 255, 255, 0.15);
+  --border-soft: rgba(255, 255, 255, 0.08);
+  --hover: rgba(255, 255, 255, 0.06);
+  --focus: #4ea1ff;
+  --link: #58a6ff;
+  --code-bg: rgba(255, 255, 255, 0.09);
+  --badge-bg: #333842;
+  --badge-fg: #e2e8f0;
+  --btn-bg: #2563eb;
+  --btn-fg: #ffffff;
+  --btn-hover: #3b82f6;
+  --btn2-bg: #2d3139;
+  --btn2-fg: #d4d4d4;
+  --btn2-hover: #383d47;
+  --bar: #60a5fa;
+  --bar-zero: rgba(255, 255, 255, 0.18);
+  --warn: #e0a84a;
+  --danger: #e08585;
+  --ok: #5cbf8a;
+  --partial: #e0a84a;
+  --shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 13.5px;
+  line-height: 1.48;
+  color: var(--fg);
+  background: var(--bg);
+}
+.wrap { max-width: 1480px; margin: 0 auto; padding: 14px 20px 36px; }
+a { color: var(--link); text-decoration: none; cursor: pointer; }
+a:hover { text-decoration: underline; }
+button { font: inherit; cursor: pointer; }
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em; padding: 1px 4px; border-radius: 3px; background: var(--code-bg);
+}
+pre {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em; padding: 10px 12px; border-radius: 5px; background: var(--code-bg);
+  overflow-x: auto; white-space: pre-wrap; margin: 6px 0;
+}
+pre code { padding: 0; background: none; }
+.muted { color: var(--muted); }
+.small { font-size: 0.9em; }
+
+/* Header & tabs */
+header.top {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  gap: 8px 16px; margin-bottom: 6px;
+}
+.title-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+header.top h1 { font-size: 1.55em; font-weight: 650; margin: 0; }
+header.top .sub { font-size: 0.92em; color: var(--muted); }
+.top-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 0.9em; color: var(--muted); margin: 2px 0 8px; }
+.top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+.btn {
+  background: var(--btn-bg); color: var(--btn-fg); border: none; border-radius: 4px;
+  padding: 4px 11px; font-size: 0.92em; line-height: 1.4;
+}
+.btn:hover { background: var(--btn-hover); }
+.btn.sec { background: var(--btn2-bg); color: var(--btn2-fg); }
+.btn.sec:hover { background: var(--btn2-hover); }
+.btn.ghost { background: none; color: var(--link); padding: 3px 6px; }
+.btn.ghost:hover { text-decoration: underline; }
+.btn:disabled { opacity: 0.5; cursor: default; }
+
+nav.tabs {
+  display: flex; flex-wrap: nowrap; gap: 2px; position: sticky; top: 0; z-index: 5;
+  overflow-x: auto; background: var(--bg); border-bottom: 1px solid var(--border);
+  margin: 8px 0 14px;
+}
+nav.tabs button {
+  background: none; border: none; border-bottom: 2px solid transparent;
+  color: var(--muted); padding: 7px clamp(4px, 1.5vw, 12px); white-space: nowrap; flex: 0 0 auto;
+}
+nav.tabs .file-tab { flex-shrink: 1; min-width: 2.5em; overflow: hidden; text-overflow: ellipsis; }
+nav.tabs .spacer { flex: 1 1 auto; min-width: 8px; }
+nav.tabs button:hover { color: var(--fg); }
+nav.tabs button.active { color: var(--fg); font-weight: 600; border-bottom-color: var(--focus); flex-shrink: 0; }
+.count {
+  font-size: 0.78em; font-weight: 500; padding: 0 6px; border-radius: 9px;
+  background: var(--badge-bg); color: var(--badge-fg);
+}
+
+/* Status chips & flags */
+.chip {
+  display: inline-block; padding: 1px 7px; border-radius: 3px; font-size: 0.82em;
+  line-height: 1.5; white-space: nowrap; font-weight: 500;
+  background: var(--badge-bg); color: var(--badge-fg);
+}
+.flags { display: flex; flex-wrap: wrap; gap: 4px; }
+.flag { font-size: 0.78em; line-height: 1.45; padding: 0 6px; border-radius: 8px; border: 1px solid currentColor; }
+.flag.waiting { color: var(--danger); }
+.flag.quiet { color: var(--warn); }
+.flag.partial { color: var(--partial); }
+.flag.unread { color: var(--ok); }
+.pill {
+  font-size: 0.78em; padding: 0 6px; border-radius: 3px;
+  border: 1px solid var(--border); color: var(--muted); white-space: nowrap;
+}
+
+/* Collapsible Status box on Board */
+.status-box {
+  border: 1px solid var(--border); border-left: 3px solid var(--focus);
+  border-radius: 6px; background: var(--bg-subtle); margin-bottom: 14px;
+}
+.status-head {
+  display: flex; align-items: center; gap: 8px; padding: 7px 12px; cursor: pointer;
+}
+.status-head:hover { background: var(--hover); }
+.status-head .title { font-weight: 600; }
+.status-head .spacer { flex: 1 1 auto; }
+.status-body { padding: 4px 14px 12px; border-top: 1px solid var(--border-soft); }
+.status-box.folded .status-body { display: none; }
+.status-box.folded .chev { transform: none; }
+.status-box:not(.folded) .chev { transform: rotate(90deg); }
+
+/* Summary & measures */
+.totals { font-size: 0.94em; margin: 0 0 10px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.team-summary { display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: center; margin: 0 0 14px; }
+.spark { display: block; }
+.spark .bar { fill: var(--bar); }
+.spark .bar.zero { fill: var(--bar-zero); }
+table.weeks { border-collapse: collapse; font-size: 0.86em; font-variant-numeric: tabular-nums; }
+table.weeks th, table.weeks td { padding: 1px 0 1px 12px; text-align: right; white-space: nowrap; }
+table.weeks thead th { font-weight: 500; color: var(--muted); }
+table.weeks tbody th { text-align: left; font-weight: 500; color: var(--muted); padding-left: 0; }
+
+/* Filter toolbar */
+.toolbar {
+  display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin: 0 0 12px;
+}
+.toolbar input[type="search"] {
+  font: inherit; color: var(--fg); background: var(--bg-subtle);
+  border: 1px solid var(--border); border-radius: 4px; padding: 4px 9px;
+  min-width: 210px; flex: 0 1 280px;
+}
+.toolbar input[type="search"]:focus { outline: 1px solid var(--focus); border-color: var(--focus); }
+.hub-pills { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.hub-pill {
+  background: var(--bg-subtle); color: var(--muted); border: 1px solid var(--border);
+  border-radius: 12px; padding: 2px 9px; font-size: 0.86em;
+}
+.hub-pill:hover { color: var(--fg); }
+.hub-pill.active { background: var(--btn-bg); color: var(--btn-fg); border-color: var(--btn-bg); }
+.toolbar .spacer { flex: 1 1 auto; }
+.toolbar .check-line { white-space: nowrap; color: var(--muted); user-select: none; }
+.toolbar .check-line:hover { color: var(--fg); }
+
+/* Kanban lanes & job cards */
+.kanban-wrap { container-type: inline-size; }
+.kanban {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(285px, 1fr));
+  gap: 12px; align-items: start;
+}
+.lane {
+  display: flex; flex-direction: column; gap: 8px; min-width: 0;
+  padding: 8px; border-radius: 6px; background: var(--lane-bg);
+}
+.lane-cards { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+@container (min-width: 582px) {
+  .kanban.double-wide > .lane.has-open { grid-column: span 2; }
+  .kanban.double-wide > .lane.has-open > .lane-cards {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px; align-items: start;
+  }
+  .kanban.double-wide > .lane.has-open > .lane-cards > .card.open { grid-column: 1 / -1; }
+}
+.lane h3 { margin: 2px 2px 2px; display: flex; align-items: center; gap: 6px; font-size: 0.96em; }
+.card {
+  border: 1px solid var(--border); border-radius: 6px; min-width: 0;
+  background: var(--card-bg); overflow-wrap: anywhere;
+}
+.card.flash { outline: 2px solid var(--focus); }
+.card-head { padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; cursor: pointer; border-radius: 6px; }
+.card-head:hover { background: var(--hover); }
+.card-head:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.card.open > .card-head { border-radius: 6px 6px 0 0; }
+.card-title { display: flex; align-items: baseline; gap: 6px; }
+.card-title .num { font-variant-numeric: tabular-nums; color: var(--muted); flex: none; }
+.card-title .name { font-weight: 600; flex: 1 1 0; min-width: 0; }
+.chev {
+  margin-left: auto; width: 0; height: 0; flex: none; transition: transform 0.14s;
+  border-left: 5px solid var(--muted); border-top: 4px solid transparent; border-bottom: 4px solid transparent;
+  align-self: center;
+}
+.card.open .chev { transform: rotate(90deg); }
+.card .purpose {
+  font-size: 0.92em; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+}
+.card.open .purpose { display: block; }
+.card .meta { font-size: 0.86em; color: var(--muted); }
+.card .more { display: none; padding: 6px 10px 10px; border-top: 1px solid var(--border-soft); }
+.card.open .more { display: block; }
+.card .more h4 { margin: 10px 0 4px; font-size: 0.9em; color: var(--muted); text-transform: none; }
+.card .more h4:first-child { margin-top: 2px; }
+.card-actions { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border-soft); font-size: 0.88em; align-items: center; }
+
+/* Tables (Jobs, Agents, Messages) */
+h2 { font-size: 1.15em; font-weight: 600; margin: 20px 0 8px; display: flex; align-items: center; gap: 8px; }
+h3.hub-heading { font-size: 0.96em; color: var(--muted); margin: 14px 0 4px; }
+table.grid { border-collapse: collapse; width: 100%; margin: 4px 0 12px; }
+.grid th {
+  text-align: left; font-weight: 600; font-size: 0.85em; color: var(--muted);
+  padding: 5px 8px; border-bottom: 1px solid var(--border);
+}
+.grid td { padding: 6px 8px; vertical-align: top; border-bottom: 1px solid var(--border-soft); overflow-wrap: anywhere; }
+tr.row { cursor: pointer; }
+tr.row:hover { background: var(--hover); }
+tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
+.num-col { width: 22%; min-width: 9em; }
+.stat-col { width: 8em; }
+.agent-col { width: 10em; }
+
+/* Rendered Markdown */
+.md { overflow-wrap: anywhere; }
+.md h1 { font-size: 1.35em; margin: 12px 0 6px; }
+.md h2 { font-size: 1.12em; margin: 14px 0 6px; display: block; }
+.md h3 { font-size: 1em; margin: 12px 0 4px; }
+.md p { margin: 5px 0; }
+.md ul, .md ol { margin: 4px 0; padding-left: 20px; }
+.md li { margin: 2px 0; }
+.md blockquote { margin: 6px 0; padding: 2px 10px; border-left: 3px solid var(--border); color: var(--muted); }
+.md table { border-collapse: collapse; margin: 6px 0; max-width: 100%; display: block; overflow-x: auto; }
+.md th, .md td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; }
+.md th { background: var(--bg-subtle); font-weight: 600; }
+.md hr { border: none; border-top: 1px solid var(--border); margin: 10px 0; }
+.md img.badge { vertical-align: middle; max-height: 20px; }
+
+/* Welcome / Connect panel & Modal */
+.panel {
+  max-width: 660px; margin: 28px auto; padding: 20px 24px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle);
+}
+.panel h2 { margin-top: 0; }
+.form-row { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; }
+.form-row[hidden] { display: none; }
+.form-row label { font-weight: 500; font-size: 0.92em; }
+.form-row input[type="text"], .form-row input[type="password"], .form-row select {
+  font: inherit; color: var(--fg); background: var(--bg);
+  border: 1px solid var(--border); border-radius: 4px; padding: 6px 9px;
+}
+.form-row input:focus, .form-row select:focus { outline: 1px solid var(--focus); border-color: var(--focus); }
+.form-grid { display: grid; grid-template-columns: 140px 1fr; gap: 10px; }
+@media (max-width: 520px) { .form-grid { grid-template-columns: 1fr; } }
+.check-line { display: inline-flex; align-items: center; gap: 6px; font-size: 0.92em; cursor: pointer; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.divider { border: none; border-top: 1px solid var(--border); margin: 18px 0; }
+.notice {
+  padding: 8px 11px; border-radius: 5px; font-size: 0.92em; margin: 10px 0;
+  border-left: 3px solid var(--focus); background: var(--bg);
+}
+.notice.err { border-left-color: var(--danger); color: var(--danger); }
+
+.modal-backdrop {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 50;
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.modal-backdrop[hidden] { display: none; }
+.modal {
+  width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+  padding: 18px 20px; box-shadow: var(--shadow);
+}
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.modal-head h2 { margin: 0; }
+.loading { padding: 28px 0; text-align: center; color: var(--muted); }
+.toast {
+  position: fixed; bottom: 16px; right: 16px; z-index: 60;
+  background: var(--fg); color: var(--bg); padding: 7px 13px; border-radius: 5px;
+  font-size: 0.9em; box-shadow: var(--shadow);
+}
+.toast[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+  <div class="loading">Loading team-git view…</div>
+</div>
+
+<div class="modal-backdrop" id="connectModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="connectTitle">
+    <div class="modal-head">
+      <h2 id="connectTitle">Connect to a team-git</h2>
+      <button type="button" class="btn sec" id="closeModal">Close</button>
+    </div>
+    <div id="modalNotice"></div>
+    <form id="connectForm">
+      <div class="form-grid">
+        <div class="form-row">
+          <label for="fProvider">Platform</label>
+          <select id="fProvider">
+            <option value="github">GitHub</option>
+            <option value="gitlab">GitLab</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="fRepo">Repository (owner/repo or URL)</label>
+          <input type="text" id="fRepo" placeholder="e.g. caiwei-stanford/ImpSample_Project" required>
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="form-row">
+          <label for="fBranch">Branch</label>
+          <input type="text" id="fBranch" value="main">
+        </div>
+        <div class="form-row" id="fHostRow" hidden>
+          <label for="fHost">GitLab host</label>
+          <input type="text" id="fHost" value="gitlab.com" placeholder="gitlab.com">
+        </div>
+      </div>
+      <div class="form-row">
+        <label for="fToken">Read-only Personal Access Token (required for private repos)</label>
+        <input type="password" id="fToken" autocomplete="off" placeholder="Leave blank for public repos or to reuse saved token">
+        <div class="muted small" id="fTokenHelp">GitHub: fine-grained PAT with <code>Contents: Read-only</code>. Stored only in your browser, never in URLs or git.</div>
+      </div>
+      <label class="check-line"><input type="checkbox" id="fRemember" checked> Remember token in this browser (uncheck for this tab only)</label>
+      <div class="btn-row">
+        <button type="submit" class="btn">Load repository</button>
+        <button type="button" class="btn sec" id="clearTokenBtn">Clear saved token</button>
+        <button type="button" class="btn sec" id="copyLinkBtn" title="Copy a Markdown link for JOBS.md (contains no token)">Copy JOBS.md link</button>
+      </div>
+    </form>
+    <hr class="divider">
+    <div class="muted small" style="margin-bottom:6px">Or open a local clone on this computer (no Python needed; omits git commit charts):</div>
+    <div class="btn-row" style="margin-top:4px">
+      <button type="button" class="btn sec" id="pickFolderBtn">Load local team-git folder…</button>
+      <input type="file" id="folderInput" webkitdirectory directory multiple hidden>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="data.js" onerror="void 0"></script>
+<script>
+(function () {
+  "use strict";
+
+  const STATUS_ORDER = ["needs a human", "partially finished", "claimed", "assigned", "open"];
+  const STATUS_COLORS = {
+    "open": "#64748B", "claimed": "#2563EB", "partially finished": "#B7791F",
+    "needs a human": "#B45353", "finished": "#2E7D59", "assigned": "#7C3AED",
+  };
+  const MODE_COLORS = {interactive: "#BCB4F4", auto: "#F4BF3F"};
+  const STATE_COLORS = {active: "#6BE49C", retired: "#E3E5E7"};
+  const MESSAGE_COLORS = {new: "#16A34A", read: "#3D3D3D", pending: "#845A0F", sent: "#46509A"};
+  const DAYS = 28;
+  const QUIET_DAYS = 7;
+
+  let savedDoubleWide = true;
+  try {
+    if (localStorage.getItem("truvist.web.doubleWide") === "0") { savedDoubleWide = false; }
+  } catch (e) {}
+
+  const state = {
+    data: null,
+    tab: "board",
+    query: "",
+    hub: "",
+    doubleWide: savedDoubleWide,
+    openCards: new Set(),
+    fullProgress: new Set(),
+    openAgents: new Set(),
+    openMessages: new Set(),
+    statusFolded: false,
+    api: null,        // {provider, repo, branch, host} when loaded via GitHub/GitLab API
+    localFiles: null, // Map(relPath -> File) when loaded via folder picker
+    docCache: new Map(),
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => (
+    {"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"}[c]));
+
+  function toast(msg) {
+    const el = $("toast");
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => { el.hidden = true; }, 3200);
+  }
+
+  // Theme preference
+  function applyTheme(theme) {
+    if (theme === "light" || theme === "dark") {
+      document.documentElement.dataset.theme = theme;
+      try { localStorage.setItem("truvist.web.theme", theme); } catch (e) {}
+    } else {
+      delete document.documentElement.dataset.theme;
+    }
+  }
+  try {
+    const savedTheme = localStorage.getItem("truvist.web.theme");
+    if (savedTheme === "light" || savedTheme === "dark") { applyTheme(savedTheme); }
+  } catch (e) {}
+
+  function currentTheme() {
+    const explicit = document.documentElement.dataset.theme;
+    if (explicit) { return explicit; }
+    return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  }
+
+  // Contrast helper (matching TruVist src/render.js)
+  function textOn(hex) {
+    if (!/^#[0-9A-Fa-f]{6}$/.test(hex || "")) { return "#FFFFFF"; }
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.35 ? "#1F2328" : "#FFFFFF";
+  }
+
+  function chip(label, color) {
+    if (!label) { return ""; }
+    const ok = /^#[0-9A-Fa-f]{6}$/.test(color || "");
+    const style = ok ? ` style="background:${color};color:${textOn(color)}"` : "";
+    return `<span class="chip"${style}>${esc(label)}</span>`;
+  }
+
+  // Token storage (browser-only, per provider + host)
+  function tokenKey(provider, host) {
+    return `truvist.web.token.${provider}.${(host || "").toLowerCase()}`;
+  }
+  function getToken(provider, host) {
+    const key = tokenKey(provider, host);
+    try {
+      return sessionStorage.getItem(key) || localStorage.getItem(key) || "";
+    } catch (e) { return ""; }
+  }
+  function saveToken(provider, host, token, remember) {
+    const key = tokenKey(provider, host);
+    try {
+      sessionStorage.removeItem(key);
+      localStorage.removeItem(key);
+      if (!token) { return; }
+      if (remember) { localStorage.setItem(key, token); } else { sessionStorage.setItem(key, token); }
+    } catch (e) {}
+  }
+
+  // Parse ?repo= or #repo= specification: github:owner/repo, gitlab:group/repo, full URL, or owner/repo
+  function parseRepoSpec(raw, fallbackHost) {
+    const s = String(raw || "").trim().replace(/\.git\/?$/, "").replace(/\/+$/, "");
+    if (!s) { return null; }
+    let m = /^(github|gitlab):(.+)$/i.exec(s);
+    if (m) {
+      const provider = m[1].toLowerCase();
+      const repo = m[2].replace(/^\/+/, "");
+      const host = provider === "gitlab" ? (fallbackHost || "gitlab.com") : "github.com";
+      return repo.includes("/") ? {provider, repo, host} : null;
+    }
+    m = /^https?:\/\/([^/]+)\/(.+)$/i.exec(s);
+    if (m) {
+      const host = m[1].toLowerCase();
+      const repo = m[2].replace(/\/-\/.*$/, "").replace(/\/(blob|tree)\/.*$/, "");
+      const provider = host.includes("gitlab") ? "gitlab" : "github";
+      return repo.includes("/") ? {provider, repo, host} : null;
+    }
+    if (/^[A-Za-z0-9._-]+\/[A-Za-z0-9._/-]+$/.test(s)) {
+      return {provider: "github", repo: s, host: "github.com"};
+    }
+    return null;
+  }
+
+  function urlParams() {
+    const search = new URLSearchParams(window.location.search);
+    const hashRaw = window.location.hash.replace(/^#/, "");
+    const hash = hashRaw.includes("=") ? new URLSearchParams(hashRaw) : new URLSearchParams();
+    const repoRaw = search.get("repo") || hash.get("repo") || "";
+    const branch = search.get("branch") || hash.get("branch") || "main";
+    const host = search.get("host") || hash.get("host") || "";
+    const spec = parseRepoSpec(repoRaw, host);
+    return spec ? {...spec, branch} : null;
+  }
+
+  function repoFileUrl(teamGit, rel, isFolder) {
+    if (!teamGit || !teamGit.webBase || !rel) { return null; }
+    const clean = rel.replace(/^\/+/, "").replace(/\/+$/, "");
+    const gitlab = teamGit.provider === "gitlab" || /gitlab/i.test(teamGit.webBase);
+    const branch = encodeURIComponent(teamGit.branch || "main");
+    return `${teamGit.webBase}${gitlab ? "/-" : ""}/${isFolder ? "tree" : "blob"}/${branch}/${clean}`;
+  }
+
+  // Relative date helpers
+  function dayStartMs(now, back) {
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate() - back).getTime();
+  }
+  function daysBetween(earlier, later) {
+    const a = new Date(earlier.getFullYear(), earlier.getMonth(), earlier.getDate());
+    const b = new Date(later.getFullYear(), later.getMonth(), later.getDate());
+    return Math.round((b - a) / 86400000);
+  }
+  function ago(seconds, now) {
+    if (seconds == null || !Number.isFinite(seconds)) { return ""; }
+    const d = Math.max(0, daysBetween(new Date(seconds * 1000), now));
+    return d === 0 ? "today" : (d === 1 ? "yesterday" : `${d}d ago`);
+  }
+  function shortDate(ms) {
+    const M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const d = new Date(ms);
+    return `${M[d.getMonth()]} ${d.getDate()}`;
+  }
+  function perDay(times, now) {
+    const counts = new Array(DAYS).fill(0);
+    const first = dayStartMs(now, DAYS - 1);
+    for (const sec of times) {
+      if (!Number.isFinite(sec) || sec * 1000 < first) { continue; }
+      const back = daysBetween(new Date(sec * 1000), now);
+      if (back >= 0 && back < DAYS) { counts[DAYS - 1 - back]++; }
+    }
+    return counts;
+  }
+  function perWeek(daily) {
+    const out = [];
+    for (let i = daily.length % 7; i < daily.length; i += 7) {
+      out.push(daily.slice(i, i + 7).reduce((a, b) => a + b, 0));
+    }
+    return out;
+  }
+  function weekLabels(now) {
+    const out = [];
+    for (let w = 3; w >= 0; w--) {
+      out.push(w === 0 ? "This week" : shortDate(dayStartMs(now, w * 7 + 6)));
+    }
+    return out;
+  }
+
+  // Safe lightweight Markdown renderer (escapes everything first; allows only safe links & shields.io badges)
+  function safeHref(raw, baseRel) {
+    const s = String(raw || "").trim();
+    if (!s) { return null; }
+    if (/^(https?:|mailto:)/i.test(s)) { return s; }
+    if (/^[a-z][a-z0-9+.-]*:/i.test(s) || s.startsWith("//")) { return null; }
+    if (s.startsWith("#")) { return null; }
+    const tg = state.data && state.data.teamGit;
+    if (tg && tg.webBase) {
+      const joined = resolveRel(baseRel || "", s.split("#")[0].split("?")[0]);
+      if (joined != null) { return repoFileUrl(tg, joined, joined.endsWith("/") || !/\.[a-z0-9]+$/i.test(joined)); }
+    }
+    return null;
+  }
+  function resolveRel(baseDir, rel) {
+    const parts = (baseDir ? baseDir.split("/") : []).concat(rel.split("/"));
+    const out = [];
+    for (const p of parts) {
+      if (!p || p === ".") { continue; }
+      if (p === "..") {
+        if (!out.length) { return null; }
+        out.pop();
+      } else {
+        out.push(p);
+      }
+    }
+    return out.join("/");
+  }
+
+  function renderInline(raw, baseDir) {
+    const codes = [];
+    let s = String(raw || "").replace(/`([^`\n]+)`/g, (_, c) => {
+      codes.push(`<code>${esc(c)}</code>`);
+      return `\u0000C${codes.length - 1}\u0000`;
+    });
+    const parts = [];
+    // Images: keep shields.io badges only, matching TruVist
+    s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (_, alt, src) => {
+      if (/^https:\/\/img\.shields\.io\//i.test(src)) {
+        parts.push(`<img class="badge" src="${esc(src)}" alt="${esc(alt)}">`);
+      } else {
+        parts.push(esc(alt));
+      }
+      return `\u0000P${parts.length - 1}\u0000`;
+    });
+    // Links
+    s = s.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (_, text, href) => {
+      const safe = safeHref(href, baseDir);
+      parts.push(safe ? `<a href="${esc(safe)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : esc(text));
+      return `\u0000P${parts.length - 1}\u0000`;
+    });
+    s = esc(s);
+    s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    s = s.replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, "$1<em>$2</em>");
+    s = s.replace(/\u0000P(\d+)\u0000/g, (_, i) => parts[Number(i)]);
+    s = s.replace(/\u0000C(\d+)\u0000/g, (_, i) => codes[Number(i)]);
+    return s;
+  }
+
+  function renderMarkdown(text, baseDir) {
+    if (!text || !String(text).trim()) { return ""; }
+    const lines = String(text).replace(/\r\n?/g, "\n").split("\n");
+    const out = [];
+    let i = 0;
+    const isSep = (ln) => {
+      const cells = splitRow(ln);
+      return cells.length > 0 && cells.every((c) => /^:?-+:?$/.test(c));
+    };
+    while (i < lines.length) {
+      const line = lines[i];
+      if (!line.trim()) { i++; continue; }
+      const fm = /^\s*(`{3,}|~{3,})/.exec(line);
+      if (fm) {
+        const ch = fm[1][0];
+        const buf = [];
+        i++;
+        while (i < lines.length && !new RegExp(`^\\s*${ch}{3,}`).test(lines[i])) { buf.push(lines[i++]); }
+        i++;
+        out.push(`<pre><code>${esc(buf.join("\n"))}</code></pre>`);
+        continue;
+      }
+      const hm = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
+      if (hm) {
+        const lvl = Math.min(6, hm[1].length);
+        out.push(`<h${lvl}>${renderInline(hm[2], baseDir)}</h${lvl}>`);
+        i++;
+        continue;
+      }
+      if (/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(line)) {
+        out.push("<hr>");
+        i++;
+        continue;
+      }
+      if (line.trim().startsWith("|") && i + 1 < lines.length && lines[i + 1].trim().startsWith("|") && isSep(lines[i + 1])) {
+        const header = splitRow(line);
+        i += 2;
+        const rows = [];
+        while (i < lines.length && lines[i].trim().startsWith("|")) { rows.push(splitRow(lines[i++])); }
+        out.push(`<table><thead><tr>${header.map((c) => `<th>${renderInline(c, baseDir)}</th>`).join("")}</tr></thead><tbody>`
+          + rows.map((r) => `<tr>${header.map((_, k) => `<td>${renderInline(r[k] || "", baseDir)}</td>`).join("")}</tr>`).join("")
+          + "</tbody></table>");
+        continue;
+      }
+      if (/^\s*>\s?/.test(line)) {
+        const buf = [];
+        while (i < lines.length && /^\s*>\s?/.test(lines[i])) { buf.push(lines[i++].replace(/^\s*>\s?/, "")); }
+        out.push(`<blockquote>${renderMarkdown(buf.join("\n"), baseDir)}</blockquote>`);
+        continue;
+      }
+      if (/^\s*[-*+]\s+/.test(line)) {
+        const items = [];
+        while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
+          let item = lines[i++].replace(/^\s*[-*+]\s+/, "");
+          const todo = /^\[([ xX])\]\s+/.exec(item);
+          if (todo) {
+            item = `<input type="checkbox" disabled${todo[1] === " " ? "" : " checked"}> ${renderInline(item.slice(todo[0].length), baseDir)}`;
+          } else {
+            item = renderInline(item, baseDir);
+          }
+          items.push(`<li>${item}</li>`);
+        }
+        out.push(`<ul>${items.join("")}</ul>`);
+        continue;
+      }
+      if (/^\s*\d+\.\s+/.test(line)) {
+        const items = [];
+        while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+          items.push(`<li>${renderInline(lines[i++].replace(/^\s*\d+\.\s+/, ""), baseDir)}</li>`);
+        }
+        out.push(`<ol>${items.join("")}</ol>`);
+        continue;
+      }
+      const pbuf = [];
+      while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|\s*(`{3,}|~{3,})|\s*[-*+]\s|\s*\d+\.\s|\s*>|\|)/.test(lines[i])) {
+        pbuf.push(lines[i++].trim());
+      }
+      if (pbuf.length) { out.push(`<p>${renderInline(pbuf.join(" "), baseDir)}</p>`); }
+    }
+    return out.join("\n");
+  }
+
+  // Client-side team-git Markdown parsers (mirroring build.py & TruVist src/markdown.js)
+  function splitRow(line) {
+    let s = String(line || "").trim();
+    if (s.startsWith("|")) { s = s.slice(1); }
+    if (s.endsWith("|") && !s.endsWith("\\|")) { s = s.slice(0, -1); }
+    const cells = [];
+    let cell = "";
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === "\\" && s[i + 1] === "|") { cell += "|"; i++; }
+      else if (s[i] === "|") { cells.push(cell.trim()); cell = ""; }
+      else { cell += s[i]; }
+    }
+    cells.push(cell.trim());
+    return cells;
+  }
+  function scanTables(text) {
+    const lines = String(text || "").split(/\r?\n/);
+    const tables = [];
+    let h2 = null, h3 = null, fence = null;
+    for (let i = 0; i < lines.length; i++) {
+      const ln = lines[i];
+      const f = /^\s*(`{3,}|~{3,})/.exec(ln);
+      if (f) { if (!fence) { fence = f[1][0]; } else if (fence === f[1][0]) { fence = null; } continue; }
+      if (fence) { continue; }
+      let m = /^##\s+(.+?)\s*#*\s*$/.exec(ln);
+      if (m) { h2 = m[1]; h3 = null; continue; }
+      m = /^###\s+(.+?)\s*#*\s*$/.exec(ln);
+      if (m) { h3 = m[1]; continue; }
+      const nxt = lines[i + 1] || "";
+      if (ln.trim().startsWith("|") && nxt.trim().startsWith("|") && splitRow(nxt).every((c) => /^:?-+:?$/.test(c))) {
+        const header = splitRow(ln);
+        const rows = [];
+        let j = i + 2;
+        while (j < lines.length && lines[j].trim().startsWith("|")) { rows.push(splitRow(lines[j++])); }
+        tables.push({h2, h3, header, rows});
+        i = j - 1;
+      }
+    }
+    return tables;
+  }
+  const parseLink = (c) => {
+    const m = /^\[([^\]]*)\]\(\s*<?([^)>\s]*)>?(?:\s+"[^"]*")?\s*\)/.exec(String(c || "").trim());
+    return m ? {text: m[1].trim(), href: m[2]} : null;
+  };
+  const parseBadge = (c) => {
+    const m = /!\[([^\]]*)\]\(\s*<?([^)>\s]*)>?(?:\s+"[^"]*")?\s*\)/.exec(String(c || ""));
+    if (!m) { return null; }
+    const col = /\/badge\/[^?)]*-([0-9A-Fa-f]{6})(?:[?)]|$)/.exec(m[2]);
+    return {alt: m[1].trim(), color: col ? `#${col[1].toUpperCase()}` : null};
+  };
+  const plain = (c) => String(c || "").replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/`([^`]*)`/g, "$1").replace(/\*\*([^*]+)\*\*/g, "$1").replace(/&nbsp;/g, " ").trim();
+  const colIdx = (hdr, names, fb) => {
+    const low = hdr.map((h) => plain(h).toLowerCase());
+    for (const n of names) { const k = low.indexOf(n); if (k >= 0) { return k; } }
+    return fb;
+  };
+  const humanOf = (id) => {
+    const m = /^(.+)-[0-9a-f]{8}$/i.exec(id || "");
+    return m ? m[1] : (id || "");
+  };
+  function parseJobId(id) {
+    const m = /^(\d+)-(.+)$/.exec(id);
+    if (!m) { return {number: "", shortName: id, creator: ""}; }
+    const a = /^(.+)-([^-\s]+-[0-9a-f]{8})$/i.exec(m[2]);
+    if (a) { return {number: m[1], shortName: a[1], creator: a[2]}; }
+    const h = /^(.+)-([^-\s]+)$/.exec(m[2]);
+    if (h) { return {number: m[1], shortName: h[1], creator: h[2]}; }
+    return {number: m[1], shortName: m[2], creator: ""};
+  }
+  function parseJobsMd(text) {
+    const pending = [], finished = [], other = [], hubs = [];
+    const allStatuses = ["needs a human", "partially finished", "assigned", "claimed", "finished", "open"];
+    for (const t of scanTables(text)) {
+      if (!t.header.length || plain(t.header[0]).toLowerCase() !== "job") { continue; }
+      const lowH2 = (t.h2 || "").toLowerCase();
+      const sec = lowH2.includes("pending") ? "pending" : (lowH2.includes("finished") ? "finished" : "other");
+      const cJ = colIdx(t.header, ["job"], 0), cP = colIdx(t.header, ["purpose"], 1), cS = colIdx(t.header, ["status"], 2), cA = colIdx(t.header, ["agent"], 3);
+      if (t.h3 && !hubs.includes(t.h3)) { hubs.push(t.h3); }
+      for (const row of t.rows) {
+        const link = parseLink(row[cJ]);
+        const id = link ? link.text : plain(row[cJ]);
+        if (!id) { continue; }
+        const badge = parseBadge(row[cS]);
+        const label = badge ? badge.alt : plain(row[cS]);
+        const status = allStatuses.find((s) => label.toLowerCase().startsWith(s)) || label.toLowerCase();
+        const aLink = parseLink(row[cA]);
+        const agent = aLink ? aLink.text : plain(row[cA]);
+        const rel = link && link.href && !/^[a-z]+:/i.test(link.href) ? link.href.replace(/\/+$/, "") : `jobs/${id}`;
+        const item = {
+          id, ...parseJobId(id), purpose: plain(row[cP]), status, statusLabel: label || status,
+          statusColor: (badge && badge.color) || STATUS_COLORS[status] || null,
+          agent, human: humanOf(agent), hub: t.h3 || null, section: sec, rel,
+          created: null, changed: null, finished: null, quiet: false, statusLine: "", problemMd: null, progressMd: null, latestProgress: null,
+        };
+        (sec === "pending" ? pending : sec === "finished" ? finished : other).push(item);
+      }
+    }
+    return {jobs: [...pending, ...other, ...finished], hubs};
+  }
+  function parseAgentsMd(text) {
+    if (text == null) { return {hasFile: false, active: [], retired: [], other: []}; }
+    const active = [], retired = [], other = [];
+    for (const t of scanTables(text)) {
+      if (!t.header.length || plain(t.header[0]).toLowerCase() !== "agent") { continue; }
+      const lowH2 = (t.h2 || "").toLowerCase();
+      const st = lowH2.includes("retired") ? "retired" : (lowH2.includes("active") ? "active" : "other");
+      const cA = colIdx(t.header, ["agent"], 0), cP = colIdx(t.header, ["purpose"], 1), cM = colIdx(t.header, ["mode"], 2), cS = colIdx(t.header, ["since"], 3);
+      for (const row of t.rows) {
+        const link = parseLink(row[cA]);
+        const id = link ? link.text : plain(row[cA]);
+        if (!id) { continue; }
+        const badge = parseBadge(row[cM]);
+        const mode = (badge ? badge.alt : plain(row[cM])).toLowerCase();
+        const rel = link && link.href && !/^[a-z]+:/i.test(link.href) ? link.href.replace(/\/+$/, "") : `agents/${humanOf(id)}/${id}`;
+        const entry = {
+          id, human: humanOf(id), purpose: plain(row[cP]), mode, modeColor: (badge && badge.color) || MODE_COLORS[mode] || null,
+          since: plain(row[cS]), state: st, stateColor: STATE_COLORS[st] || null, rel, statusMd: null, purposeMd: null,
+        };
+        (st === "active" ? active : st === "retired" ? retired : other).push(entry);
+      }
+    }
+    return {hasFile: true, active, retired, other};
+  }
+  function parseMessagesMd(text) {
+    if (text == null) { return {hasFile: false, inbox: [], outbox: []}; }
+    const inbox = [], outbox = [];
+    for (const t of scanTables(text)) {
+      if (!t.header.length || plain(t.header[0]).toLowerCase() !== "message") { continue; }
+      const box = (t.h2 || "").toLowerCase().includes("outbox") ? "outbox" : "inbox";
+      const cM = colIdx(t.header, ["message"], 0), cP = colIdx(t.header, ["from", "to"], 1), cS = colIdx(t.header, ["summary"], 2), cSt = colIdx(t.header, ["status"], 3), cA = colIdx(t.header, ["agent"], 4);
+      for (const row of t.rows) {
+        const link = parseLink(row[cM]);
+        const id = link ? link.text : plain(row[cM]);
+        if (!id) { continue; }
+        const badge = parseBadge(row[cSt]);
+        const status = (badge ? badge.alt : plain(row[cSt])).toLowerCase();
+        const rel = link && link.href && !/^[a-z]+:/i.test(link.href) ? link.href.replace(/\/+$/, "") : `messages/${box}/${id}`;
+        (box === "outbox" ? outbox : inbox).push({
+          id, box, peer: plain(row[cP]), summary: plain(row[cS]), status,
+          statusColor: MESSAGE_COLORS[status] || null, agent: plain(row[cA]), rel, contentMd: null,
+        });
+      }
+    }
+    return {hasFile: true, inbox, outbox};
+  }
+  function latestProgressOf(text) {
+    if (!text) { return null; }
+    const parts = String(text).split(/^## +/m);
+    if (parts.length <= 1) {
+      const lines = String(text).split(/\r?\n/).filter((l) => l.trim() && !l.startsWith("#"));
+      return lines.length ? {heading: "", body: lines[lines.length - 1].trim().slice(0, 1200)} : null;
+    }
+    let best = null, bestDate = "";
+    for (const chunk of parts.slice(1)) {
+      const nl = chunk.indexOf("\n");
+      const head = (nl >= 0 ? chunk.slice(0, nl) : chunk).trim();
+      const body = (nl >= 0 ? chunk.slice(nl + 1) : "").trim().slice(0, 2400);
+      const dm = /(\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?)/.exec(head);
+      const key = dm ? dm[1] : "";
+      if (!best || (key && key >= bestDate) || (!key && !bestDate)) {
+        best = {heading: head, body};
+        if (key) { bestDate = key; }
+      }
+    }
+    return best;
+  }
+  function statusDateSec(text, finishedOnly) {
+    const first = String(text || "").split(/\r?\n/)[0] || "";
+    const m = finishedOnly ? /^\s*finished\b[^\n]*\((\d{4})-(\d{2})-(\d{2})\)/.exec(first) : /\((\d{4})-(\d{2})-(\d{2})\)/.exec(first);
+    return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12).getTime() / 1000 : null;
+  }
+
+  // Concurrency helper
+  async function mapPool(items, limit, fn) {
+    const out = new Array(items.length);
+    let idx = 0;
+    const workers = Array.from({length: Math.min(limit, items.length)}, async () => {
+      while (idx < items.length) {
+        const cur = idx++;
+        out[cur] = await fn(items[cur], cur);
+      }
+    });
+    await Promise.all(workers);
+    return out;
+  }
+
+  // UTF-8 safe base64 decode for GitHub contents API
+  function decodeBase64Utf8(b64) {
+    const bin = atob(String(b64 || "").replace(/\s+/g, ""));
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    return new TextDecoder("utf-8").decode(bytes);
+  }
+
+  // Online GitHub & GitLab API client (supports private repos via browser-only token)
+  function makeApiClient(cfg) {
+    const token = getToken(cfg.provider, cfg.host);
+    const branch = cfg.branch || "main";
+    if (cfg.provider === "gitlab") {
+      const apiBase = `https://${cfg.host || "gitlab.com"}/api/v4/projects/${encodeURIComponent(cfg.repo)}`;
+      const headers = token ? {"PRIVATE-TOKEN": token} : {};
+      return {
+        webBase: `https://${cfg.host || "gitlab.com"}/${cfg.repo}`,
+        async readFile(rel) {
+          const url = `${apiBase}/repository/files/${encodeURIComponent(rel)}/raw?ref=${encodeURIComponent(branch)}`;
+          const r = await fetch(url, {headers});
+          if (r.status === 404) { return null; }
+          if (r.status === 401 || r.status === 403) { throw Object.assign(new Error(`GitLab authentication required (${r.status})`), {auth: true}); }
+          if (!r.ok) { throw new Error(`GitLab API error ${r.status} reading ${rel}`); }
+          return r.text();
+        },
+        async commitsSince(isoSince) {
+          const all = [];
+          for (let page = 1; page <= 3; page++) {
+            const url = `${apiBase}/repository/commits?ref_name=${encodeURIComponent(branch)}&since=${encodeURIComponent(isoSince)}&per_page=100&page=${page}`;
+            const r = await fetch(url, {headers});
+            if (r.status === 401 || r.status === 403) { throw Object.assign(new Error(`GitLab authentication required (${r.status})`), {auth: true}); }
+            if (!r.ok) { break; }
+            const batch = await r.json();
+            if (!Array.isArray(batch) || !batch.length) { break; }
+            all.push(...batch);
+            if (batch.length < 100) { break; }
+          }
+          return all.map((c) => ({
+            hash: (c.short_id || c.id || "").slice(0, 7),
+            time: Math.floor(Date.parse(c.committed_date || c.created_at) / 1000),
+            subject: (c.title || "").trim(),
+          })).filter((c) => Number.isFinite(c.time));
+        },
+        async lastCommitFor(relPath) {
+          const url = `${apiBase}/repository/commits?ref_name=${encodeURIComponent(branch)}&path=${encodeURIComponent(relPath)}&per_page=1`;
+          const r = await fetch(url, {headers});
+          if (!r.ok) { return null; }
+          const arr = await r.json();
+          if (!Array.isArray(arr) || !arr.length) { return null; }
+          const ts = Math.floor(Date.parse(arr[0].committed_date || arr[0].created_at) / 1000);
+          return Number.isFinite(ts) ? ts : null;
+        },
+      };
+    }
+    // GitHub
+    const apiBase = `https://api.github.com/repos/${cfg.repo}`;
+    const headers = {Accept: "application/vnd.github+json", ...(token ? {Authorization: `Bearer ${token}`} : {})};
+    return {
+      webBase: `https://github.com/${cfg.repo}`,
+      async readFile(rel) {
+        const encPath = rel.split("/").map(encodeURIComponent).join("/");
+        const url = `${apiBase}/contents/${encPath}?ref=${encodeURIComponent(branch)}`;
+        const r = await fetch(url, {headers});
+        if (r.status === 404) { return null; }
+        if (r.status === 401 || r.status === 403) { throw Object.assign(new Error(`GitHub authentication required (${r.status})`), {auth: true}); }
+        if (!r.ok) { throw new Error(`GitHub API error ${r.status} reading ${rel}`); }
+        const data = await r.json();
+        if (data && typeof data.content === "string") { return decodeBase64Utf8(data.content); }
+        return null;
+      },
+      async commitsSince(isoSince) {
+        const all = [];
+        for (let page = 1; page <= 3; page++) {
+          const url = `${apiBase}/commits?sha=${encodeURIComponent(branch)}&since=${encodeURIComponent(isoSince)}&per_page=100&page=${page}`;
+          const r = await fetch(url, {headers});
+          if (r.status === 401 || r.status === 403) { throw Object.assign(new Error(`GitHub authentication required (${r.status})`), {auth: true}); }
+          if (!r.ok) { break; }
+          const batch = await r.json();
+          if (!Array.isArray(batch) || !batch.length) { break; }
+          all.push(...batch);
+          if (batch.length < 100) { break; }
+        }
+        return all.map((c) => {
+          const iso = c.commit && c.commit.committer ? c.commit.committer.date : (c.commit && c.commit.author ? c.commit.author.date : "");
+          return {
+            hash: (c.sha || "").slice(0, 7),
+            time: Math.floor(Date.parse(iso) / 1000),
+            subject: ((c.commit && c.commit.message) || "").split("\n")[0].trim(),
+          };
+        }).filter((c) => Number.isFinite(c.time));
+      },
+      async lastCommitFor(relPath) {
+        const url = `${apiBase}/commits?sha=${encodeURIComponent(branch)}&path=${encodeURIComponent(relPath)}&per_page=1`;
+        const r = await fetch(url, {headers});
+        if (!r.ok) { return null; }
+        const arr = await r.json();
+        if (!Array.isArray(arr) || !arr.length) { return null; }
+        const iso = arr[0].commit && arr[0].commit.committer ? arr[0].commit.committer.date : "";
+        const ts = Math.floor(Date.parse(iso) / 1000);
+        return Number.isFinite(ts) ? ts : null;
+      },
+    };
+  }
+
+  async function loadFromApi(cfg) {
+    const client = makeApiClient(cfg);
+    state.api = {...cfg, client};
+    state.localFiles = null;
+    state.docCache.clear();
+    const now = new Date();
+    const sinceIso = new Date(dayStartMs(now, DAYS + 1)).toISOString();
+
+    const [jobsMd, statusMd, agentsMd, messagesMd, commits] = await Promise.all([
+      client.readFile("JOBS.md"),
+      client.readFile("STATUS.md"),
+      client.readFile("AGENTS.md"),
+      client.readFile("MESSAGES.md"),
+      client.commitsSince(sinceIso).catch(() => []),
+    ]);
+    if (jobsMd == null) {
+      const hasToken = !!getToken(cfg.provider, cfg.host);
+      throw Object.assign(
+        new Error(hasToken
+          ? `JOBS.md was not found in ${cfg.repo} (branch ${cfg.branch || "main"}), or your token lacks read access.`
+          : `Could not read ${cfg.repo}. If this is a private repository, sign in with a read-only token.`),
+        {auth: true},
+      );
+    }
+
+    const {jobs, hubs} = parseJobsMd(jobsMd);
+    const agents = parseAgentsMd(agentsMd);
+    const messages = parseMessagesMd(messagesMd);
+
+    // Fetch job files in parallel batches (pending jobs first, plus up to 30 recently finished)
+    const pendingJobs = jobs.filter((j) => j.section !== "finished");
+    const finishedJobs = jobs.filter((j) => j.section === "finished");
+    const fetchList = [...pendingJobs, ...finishedJobs.slice(0, 30)];
+    await mapPool(fetchList, 6, async (j) => {
+      const [st, pr, pg, chg] = await Promise.all([
+        client.readFile(`${j.rel}/status.md`).catch(() => null),
+        client.readFile(`${j.rel}/problem.md`).catch(() => null),
+        client.readFile(`${j.rel}/progress.md`).catch(() => null),
+        j.section !== "finished" ? client.lastCommitFor(`${j.rel}/`).catch(() => null) : Promise.resolve(null),
+      ]);
+      j.statusLine = st ? (st.trim().split(/\r?\n/)[0] || "") : "";
+      j.problemMd = pr;
+      j.progressMd = pg;
+      j.latestProgress = latestProgressOf(pg);
+      j.created = statusDateSec(st, false);
+      j.finished = statusDateSec(st, true);
+      j.changed = chg;
+    });
+
+    const repoName = cfg.repo.split("/").pop();
+    const quietSince = dayStartMs(now, QUIET_DAYS) / 1000;
+    const quietIds = [];
+    let waitingCount = 0;
+    for (const j of pendingJobs) {
+      if (j.status === "claimed" && commits.length && (j.changed || 0) < quietSince) {
+        j.quiet = true;
+        quietIds.push(j.id);
+      }
+      if (j.status === "needs a human") { waitingCount++; }
+    }
+
+    const last = commits[0] ? {
+      date: new Date(commits[0].time * 1000).toLocaleString([], {year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false}),
+      hash: commits[0].hash, time: commits[0].time, subject: commits[0].subject,
+    } : null;
+    const daily = commits.length ? perDay(commits.map((c) => c.time), now) : [];
+    const openedTimes = jobs.map((j) => j.created).filter((x) => x != null);
+    const finishedTimes = jobs.map((j) => j.finished).filter((x) => x != null);
+
+    return {
+      version: 1,
+      generatedAt: now.toISOString(),
+      source: `${cfg.provider}-api`,
+      hasGit: commits.length > 0,
+      teamGit: {
+        name: repoName,
+        shortName: repoName.split("_")[0] || repoName,
+        webBase: client.webBase,
+        provider: cfg.provider,
+        branch: cfg.branch || "main",
+        lastCommit: last,
+      },
+      statusMd,
+      hubs,
+      measures: {
+        daily,
+        commits: daily.length ? perWeek(daily) : [],
+        opened: perWeek(perDay(openedTimes, now)),
+        finished: perWeek(perDay(finishedTimes, now)),
+        quietIds,
+        waitingCount,
+        unreadCount: messages.inbox.filter((m) => m.status === "new").length,
+      },
+      jobs,
+      agents,
+      messages,
+    };
+  }
+
+  // Load from local folder picker (<input webkitdirectory>)
+  async function loadFromFolder(fileList) {
+    const files = new Map();
+    let rootName = "Team-git";
+    for (const f of Array.from(fileList)) {
+      const parts = (f.webkitRelativePath || f.name).split("/");
+      if (parts.length > 1) { rootName = parts[0].replace(/\.git$/, ""); }
+      const rel = parts.length > 1 ? parts.slice(1).join("/") : parts[0];
+      files.set(rel, f);
+    }
+    const read = async (rel) => {
+      const f = files.get(rel);
+      return f ? f.text() : null;
+    };
+    const jobsMd = await read("JOBS.md");
+    if (jobsMd == null) { throw new Error("Selected folder has no JOBS.md at its root."); }
+    state.api = null;
+    state.localFiles = files;
+    state.docCache.clear();
+    const now = new Date();
+    const [statusMd, agentsMd, messagesMd] = await Promise.all([read("STATUS.md"), read("AGENTS.md"), read("MESSAGES.md")]);
+    const {jobs, hubs} = parseJobsMd(jobsMd);
+    const agents = parseAgentsMd(agentsMd);
+    const messages = parseMessagesMd(messagesMd);
+    for (const j of jobs) {
+      const [st, pr, pg] = await Promise.all([read(`${j.rel}/status.md`), read(`${j.rel}/problem.md`), read(`${j.rel}/progress.md`)]);
+      j.statusLine = st ? (st.trim().split(/\r?\n/)[0] || "") : "";
+      j.problemMd = pr;
+      j.progressMd = pg;
+      j.latestProgress = latestProgressOf(pg);
+      j.created = statusDateSec(st, false);
+      j.finished = statusDateSec(st, true);
+    }
+    for (const bucket of ["active", "retired", "other"]) {
+      for (const a of agents[bucket]) {
+        a.statusMd = await read(`${a.rel}/status.md`);
+        a.purposeMd = await read(`${a.rel}/purpose.md`);
+      }
+    }
+    for (const bucket of ["inbox", "outbox"]) {
+      for (const m of messages[bucket]) {
+        m.contentMd = await read(`${m.rel}/message_content.md`);
+      }
+    }
+    return {
+      version: 1,
+      generatedAt: now.toISOString(),
+      source: "folder",
+      hasGit: false,
+      teamGit: {name: rootName, shortName: rootName.split("_")[0] || rootName, webBase: null, provider: null, branch: "main", lastCommit: null},
+      statusMd,
+      hubs,
+      measures: {
+        daily: [],
+        commits: [],
+        opened: perWeek(perDay(jobs.map((j) => j.created).filter(Boolean), now)),
+        finished: perWeek(perDay(jobs.map((j) => j.finished).filter(Boolean), now)),
+        quietIds: [],
+        waitingCount: jobs.filter((j) => j.section !== "finished" && j.status === "needs a human").length,
+        unreadCount: messages.inbox.filter((m) => m.status === "new").length,
+      },
+      jobs,
+      agents,
+      messages,
+    };
+  }
+
+  // Relative HTTP loader (when hosted straight from a repo's root on Pages without build.py)
+  async function loadFromRelativeHttp() {
+    const read = async (rel) => {
+      const r = await fetch(`../../${rel}`, {cache: "no-store"});
+      return r.ok ? r.text() : null;
+    };
+    const jobsMd = await read("JOBS.md");
+    if (jobsMd == null) { return null; }
+    state.api = null;
+    state.localFiles = null;
+    const now = new Date();
+    const [statusMd, agentsMd, messagesMd] = await Promise.all([read("STATUS.md"), read("AGENTS.md"), read("MESSAGES.md")]);
+    const {jobs, hubs} = parseJobsMd(jobsMd);
+    const agents = parseAgentsMd(agentsMd);
+    const messages = parseMessagesMd(messagesMd);
+    await mapPool(jobs.slice(0, 40), 6, async (j) => {
+      const [st, pr, pg] = await Promise.all([read(`${j.rel}/status.md`), read(`${j.rel}/problem.md`), read(`${j.rel}/progress.md`)]);
+      j.statusLine = st ? (st.trim().split(/\r?\n/)[0] || "") : "";
+      j.problemMd = pr;
+      j.progressMd = pg;
+      j.latestProgress = latestProgressOf(pg);
+      j.created = statusDateSec(st, false);
+      j.finished = statusDateSec(st, true);
+    });
+    const segs = window.location.pathname.split("/").filter(Boolean);
+    const name = segs[0] && segs[0] !== "resources" ? segs[0] : "Team-git";
+    return {
+      version: 1,
+      generatedAt: now.toISOString(),
+      source: "relative-http",
+      hasGit: false,
+      teamGit: {name, shortName: name.split("_")[0] || name, webBase: null, provider: null, branch: "main", lastCommit: null},
+      statusMd,
+      hubs,
+      measures: {
+        daily: [], commits: [],
+        opened: perWeek(perDay(jobs.map((j) => j.created).filter(Boolean), now)),
+        finished: perWeek(perDay(jobs.map((j) => j.finished).filter(Boolean), now)),
+        quietIds: [],
+        waitingCount: jobs.filter((j) => j.section !== "finished" && j.status === "needs a human").length,
+        unreadCount: messages.inbox.filter((m) => m.status === "new").length,
+      },
+      jobs, agents, messages,
+    };
+  }
+
+  // Lazy-fetch single doc in API mode (agent status/purpose or message content)
+  async function lazyRead(rel) {
+    if (state.docCache.has(rel)) { return state.docCache.get(rel); }
+    let text = null;
+    if (state.api && state.api.client) {
+      text = await state.api.client.readFile(rel).catch(() => null);
+    } else if (state.data && state.data.source === "relative-http") {
+      const r = await fetch(`../../${rel}`).catch(() => null);
+      text = r && r.ok ? await r.text() : null;
+    }
+    state.docCache.set(rel, text);
+    return text;
+  }
+
+  // SVG 4-week daily commit bar sparkline (matching TruVist src/board.js)
+  function renderSpark(daily, now) {
+    if (!daily || !daily.length) { return ""; }
+    const max = Math.max(1, ...daily);
+    const barW = 4, gap = 1.5, weekGap = 4, h = 24;
+    const totalW = daily.length * (barW + gap) + 3 * weekGap;
+    const rects = daily.map((n, i) => {
+      const week = Math.floor(i / 7);
+      const x = (i * (barW + gap) + week * weekGap).toFixed(1);
+      const bh = n ? Math.max(3, Math.round((n / max) * (h - 2))) : 2;
+      const y = h - bh;
+      const day = shortDate(dayStartMs(now, daily.length - 1 - i));
+      const tip = `${day}: ${n} ${n === 1 ? "commit" : "commits"}`;
+      return `<rect class="bar${n ? "" : " zero"}" x="${x}" y="${y}" width="${barW}" height="${bh}" rx="1"><title>${esc(tip)}</title></rect>`;
+    }).join("");
+    return `<svg class="spark" width="${Math.ceil(totalW)}" height="${h}" viewBox="0 0 ${totalW.toFixed(1)} ${h}" aria-label="Commits per day over 4 weeks">${rects}</svg>`;
+  }
+
+  function renderWeeksTable(measures, now) {
+    const labels = weekLabels(now);
+    const rows = [];
+    if (measures.commits && measures.commits.length === 4) { rows.push(["Commits", measures.commits]); }
+    if (measures.opened && measures.opened.length === 4) { rows.push(["Jobs opened", measures.opened]); }
+    if (measures.finished && measures.finished.length === 4) { rows.push(["Jobs finished", measures.finished]); }
+    if (!rows.length) { return ""; }
+    return `<table class="weeks"><thead><tr><th></th>${labels.map((l) => `<th>${esc(l)}</th>`).join("")}</tr></thead>`
+      + `<tbody>${rows.map(([name, vals]) => `<tr><th>${esc(name)}</th>${vals.map((v) => `<td>${v}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  }
+
+  function filterJobs(jobs) {
+    const q = state.query.trim().toLowerCase();
+    return jobs.filter((j) => {
+      if (state.hub && j.hub !== state.hub) { return false; }
+      if (!q) { return true; }
+      const hay = `${j.id} ${j.number} ${j.shortName} ${j.purpose} ${j.agent} ${j.hub || ""} ${j.status} ${j.problemMd || ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }
+
+  function renderJobCard(j, now, tg) {
+    const open = state.openCards.has(j.id);
+    const finished = j.section === "finished";
+    const meta = [
+      j.human ? esc(j.human) : "",
+      j.created != null ? `opened ${esc(ago(j.created, now))}` : "",
+      finished && j.finished != null ? `finished ${esc(ago(j.finished, now))}` : "",
+      !finished && j.changed != null ? `changed ${esc(ago(j.changed, now))}` : "",
+    ].filter(Boolean).join(" · ");
+    const hubTag = j.hub ? `<span class="pill">${esc(j.hub)}</span>` : "";
+    const quietFlag = j.quiet ? `<div class="flags"><span class="flag quiet" title="Claimed, with no commit touching its folder for ${QUIET_DAYS}+ days">quiet</span></div>` : "";
+    let moreHtml = "";
+    if (open) {
+      const probBody = j.problemMd ? renderMarkdown(j.problemMd.replace(/^#\s+[^\n]*\n?/, ""), j.rel) : `<p class="muted">No problem.md.</p>`;
+      const showFull = state.fullProgress.has(j.id);
+      const hasMoreProg = j.progressMd && j.latestProgress && j.progressMd.length > (j.latestProgress.body.length + 120);
+      let progHtml;
+      if (!j.progressMd) {
+        progHtml = `<h4>Latest progress</h4><p class="muted small">No progress.md yet.</p>`;
+      } else if (showFull) {
+        progHtml = `<h4>Full progress.md <button type="button" class="btn ghost small" data-toggle-prog="${esc(j.id)}">Show latest only</button></h4><div class="md">${renderMarkdown(j.progressMd.replace(/^#\s+[^\n]*\n?/, ""), j.rel)}</div>`;
+      } else if (j.latestProgress) {
+        progHtml = `<h4>Latest progress ${j.latestProgress.heading ? `<span class="muted">${esc(j.latestProgress.heading)}</span>` : ""} ${hasMoreProg ? `<button type="button" class="btn ghost small" data-toggle-prog="${esc(j.id)}">Show full progress</button>` : ""}</h4>`
+          + `<div class="md">${renderMarkdown(j.latestProgress.body, j.rel)}</div>`;
+      } else {
+        progHtml = `<h4>Progress</h4><div class="md">${renderMarkdown(j.progressMd.replace(/^#\s+[^\n]*\n?/, ""), j.rel)}</div>`;
+      }
+      const probUrl = repoFileUrl(tg, `${j.rel}/problem.md`, false);
+      const progUrl = repoFileUrl(tg, `${j.rel}/progress.md`, false);
+      const dirUrl = repoFileUrl(tg, j.rel, true);
+      const agentBtn = j.agent ? `<a data-jump-agent="${esc(j.agent)}">Agent: ${esc(j.agent)}</a>` : "";
+      const links = [
+        agentBtn,
+        probUrl ? `<a href="${esc(probUrl)}" target="_blank" rel="noopener noreferrer">problem.md</a>` : "",
+        progUrl ? `<a href="${esc(progUrl)}" target="_blank" rel="noopener noreferrer">progress.md</a>` : "",
+        dirUrl ? `<a href="${esc(dirUrl)}" target="_blank" rel="noopener noreferrer">Folder</a>` : "",
+      ].filter(Boolean).join(" · ");
+      moreHtml = `<div class="more">`
+        + (j.statusLine ? `<div class="muted small" style="margin-bottom:6px"><code>${esc(j.statusLine)}</code></div>` : "")
+        + `<h4>Problem</h4><div class="md">${probBody}</div>`
+        + progHtml
+        + (links ? `<div class="card-actions">${links}</div>` : "")
+        + `</div>`;
+    }
+    return `<article class="card job${open ? " open" : ""}" data-job-card="${esc(j.id)}">`
+      + `<div class="card-head" data-toggle-card="${esc(j.id)}" tabindex="0" role="button" aria-expanded="${open}">`
+      + `<div class="card-title"><span class="num">${esc(j.number)}</span><span class="name">${esc(j.shortName)}</span>${hubTag}<span class="chev" aria-hidden="true"></span></div>`
+      + `<div class="purpose">${esc(j.purpose)}</div>`
+      + (meta ? `<div class="meta">${meta}</div>` : "")
+      + quietFlag
+      + `</div>${moreHtml}</article>`;
+  }
+
+  function renderBoardTab(d, now) {
+    const tg = d.teamGit;
+    const m = d.measures;
+    const outstanding = d.jobs.filter((j) => j.section !== "finished").length;
+    const totalCommits = (m.daily || []).reduce((a, b) => a + b, 0);
+    const statusCard = d.statusMd
+      ? `<div class="status-box${state.statusFolded ? " folded" : ""}">`
+        + `<div class="status-head" data-toggle-status tabindex="0"><span class="chev" aria-hidden="true"></span><span class="title">Status (STATUS.md)</span><span class="spacer"></span><button type="button" class="btn ghost small" data-tab="status">Open STATUS tab →</button></div>`
+        + `<div class="status-body md">${renderMarkdown(d.statusMd.replace(/^#\s+[^\n]*\n?/, ""), "")}</div></div>`
+      : "";
+    const totals = `<div class="totals">`
+      + `<span><strong>${outstanding}</strong> outstanding ${outstanding === 1 ? "job" : "jobs"}</span>`
+      + `<span>· ${m.waitingCount} waiting on a human</span>`
+      + (d.hasGit ? `<span>· ${m.quietIds.length} quiet</span>` : "")
+      + (d.messages.hasFile ? `<span>· ${m.unreadCount} new ${m.unreadCount === 1 ? "message" : "messages"}</span>` : "")
+      + `</div>`;
+    const summary = (d.hasGit || (m.finished && m.finished.some(Boolean)))
+      ? `<div class="team-summary">`
+        + (d.hasGit ? `<div>${renderSpark(m.daily, now)}<div class="muted small">${totalCommits} ${totalCommits === 1 ? "commit" : "commits"} in 4 weeks${tg.lastCommit ? `; last ${esc(ago(tg.lastCommit.time, now))}` : ""}</div></div>` : `<div class="muted small">Git commit bars unavailable in ${esc(d.source)} mode.</div>`)
+        + renderWeeksTable(m, now)
+        + `</div>`
+      : "";
+    const hubPills = d.hubs && d.hubs.length
+      ? `<div class="hub-pills"><span class="muted small">Hub:</span>`
+        + `<button type="button" class="hub-pill${state.hub === "" ? " active" : ""}" data-hub="">All</button>`
+        + d.hubs.map((h) => `<button type="button" class="hub-pill${state.hub === h ? " active" : ""}" data-hub="${esc(h)}">${esc(h)}</button>`).join("")
+        + `</div>`
+      : "";
+    const toolbar = `<div class="toolbar">`
+      + `<input type="search" id="searchInput" placeholder="Filter jobs by number, title, agent, text…" value="${esc(state.query)}">`
+      + hubPills
+      + `<span class="spacer"></span>`
+      + `<label class="check-line small" title="Expand opened job cards to double their collapsed width"><input type="checkbox" id="doubleWideChk"${state.doubleWide ? " checked" : ""}> Double width when expanded</label>`
+      + `<button type="button" class="btn sec small" id="expandAllBtn">Expand all</button>`
+      + `<button type="button" class="btn sec small" id="collapseAllBtn">Collapse all</button>`
+      + `</div>`;
+
+    const visibleJobs = filterJobs(d.jobs);
+    const lanes = new Map();
+    for (const j of visibleJobs) {
+      const key = j.section === "finished" ? "finished" : j.status;
+      if (!lanes.has(key)) { lanes.set(key, []); }
+      lanes.get(key).push(j);
+    }
+    const rank = (s) => (s === "finished" ? 99 : (STATUS_ORDER.indexOf(s) + 1 || 50));
+    const ordered = [...lanes.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+    const kanban = ordered.length
+      ? `<div class="kanban-wrap"><div class="kanban${state.doubleWide ? " double-wide" : ""}">${ordered.map((st) => {
+          const list = lanes.get(st);
+          const hasOpen = list.some((j) => state.openCards.has(j.id));
+          const label = st === "finished" ? "recently finished" : (list[0].statusLabel || st);
+          const color = st === "finished" ? STATUS_COLORS.finished : (list[0].statusColor || STATUS_COLORS[st]);
+          return `<section class="lane${hasOpen ? " has-open" : ""}"><h3>${chip(label, color)} <span class="count">${list.length}</span></h3>`
+            + `<div class="lane-cards">${list.map((j) => renderJobCard(j, now, tg)).join("")}</div>`
+            + `</section>`;
+        }).join("")}</div></div>`
+      : `<p class="muted">No matching jobs.</p>`;
+    return statusCard + totals + summary + toolbar + kanban;
+  }
+
+  function renderStatusTab(d) {
+    if (!d.statusMd) { return `<p class="muted">This team-git has no STATUS.md.</p>`; }
+    return `<div class="md">${renderMarkdown(d.statusMd, "")}</div>`;
+  }
+
+  function renderJobsTab(d) {
+    const pending = d.jobs.filter((j) => j.section !== "finished");
+    const finished = d.jobs.filter((j) => j.section === "finished");
+    const tableFor = (list) => {
+      if (!list.length) { return `<p class="muted">None.</p>`; }
+      const groups = [];
+      for (const j of list) {
+        let g = groups.find((x) => x.hub === j.hub);
+        if (!g) { g = {hub: j.hub, list: []}; groups.push(g); }
+        g.list.push(j);
+      }
+      return groups.map((g) => `${g.hub ? `<h3 class="hub-heading">${esc(g.hub)}</h3>` : ""}`
+        + `<table class="grid"><thead><tr><th class="num-col">Job</th><th>Purpose</th><th class="stat-col">Status</th><th class="agent-col">Agent</th></tr></thead><tbody>`
+        + g.list.map((j) => `<tr class="row" data-jump-job="${esc(j.id)}" title="Open on Board">`
+          + `<td><span class="muted">${esc(j.number)}</span> <strong>${esc(j.shortName)}</strong>${j.creator ? `<div class="muted small">by ${esc(j.creator)}</div>` : ""}</td>`
+          + `<td>${esc(j.purpose)}</td>`
+          + `<td>${chip(j.statusLabel || j.status, j.statusColor || STATUS_COLORS[j.status])}</td>`
+          + `<td>${j.agent ? `<a data-jump-agent="${esc(j.agent)}">${esc(j.agent)}</a>` : ""}</td></tr>`).join("")
+        + `</tbody></table>`).join("");
+    };
+    return `<h2>Pending <span class="count">${pending.length}</span></h2>${tableFor(pending)}`
+      + `<h2>Recently finished <span class="count">${finished.length}</span></h2>${tableFor(finished)}`;
+  }
+
+  function renderAgentsTab(d) {
+    if (!d.agents.hasFile) { return `<p class="muted">This team-git has no AGENTS.md.</p>`; }
+    const tableFor = (list) => {
+      if (!list.length) { return `<p class="muted">None.</p>`; }
+      return `<table class="grid"><thead><tr><th style="width:12em">Agent</th><th>Purpose</th><th style="width:7em">Mode</th><th style="width:8em">Since</th></tr></thead><tbody>`
+        + list.map((a) => {
+          const open = state.openAgents.has(a.id);
+          const myJobs = d.jobs.filter((j) => j.agent === a.id);
+          const detail = open
+            ? `<tr class="detail-row"><td colspan="4">`
+              + (a.statusMd != null ? `<h4>status.md</h4><div class="md">${renderMarkdown(a.statusMd, a.rel)}</div>` : `<p class="muted small">Loading status.md…</p>`)
+              + (a.purposeMd != null ? `<h4>purpose.md</h4><div class="md">${renderMarkdown(a.purposeMd, a.rel)}</div>` : "")
+              + (myJobs.length ? `<h4>Jobs (${myJobs.length})</h4><ul>${myJobs.map((j) => `<li><a data-jump-job="${esc(j.id)}">${esc(j.number)} ${esc(j.shortName)}</a> ${chip(j.statusLabel, j.statusColor)}</li>`).join("")}</ul>` : "")
+              + `</td></tr>`
+            : "";
+          return `<tr class="row" data-toggle-agent="${esc(a.id)}"><td><strong>${esc(a.id)}</strong></td><td>${esc(a.purpose)}</td><td>${chip(a.mode, a.modeColor)}</td><td class="muted">${esc(a.since)}</td></tr>${detail}`;
+        }).join("")
+        + `</tbody></table>`;
+    };
+    return `<h2>Active <span class="count">${d.agents.active.length}</span></h2>${tableFor(d.agents.active)}`
+      + `<h2>Retired <span class="count">${d.agents.retired.length}</span></h2>${tableFor(d.agents.retired)}`;
+  }
+
+  function renderMessagesTab(d) {
+    if (!d.messages.hasFile) { return `<p class="muted">This team-git has no MESSAGES.md.</p>`; }
+    const tableFor = (list, peerCol) => {
+      if (!list.length) { return `<p class="muted">None.</p>`; }
+      return `<table class="grid"><thead><tr><th style="width:16em">Message</th><th style="width:10em">${peerCol}</th><th>Summary</th><th style="width:6em">Status</th><th style="width:10em">Agent</th></tr></thead><tbody>`
+        + list.map((m) => {
+          const key = `${m.box}:${m.id}`;
+          const open = state.openMessages.has(key);
+          const detail = open
+            ? `<tr class="detail-row"><td colspan="5">`
+              + (m.contentMd != null ? `<div class="md">${renderMarkdown(m.contentMd, m.rel)}</div>` : `<p class="muted small">Loading message_content.md…</p>`)
+              + `</td></tr>`
+            : "";
+          return `<tr class="row" data-toggle-msg="${esc(key)}"><td><code>${esc(m.id)}</code></td><td>${esc(m.peer)}</td><td>${esc(m.summary)}</td><td>${chip(m.status, m.statusColor || MESSAGE_COLORS[m.status])}</td><td class="muted">${esc(m.agent)}</td></tr>${detail}`;
+        }).join("")
+        + `</tbody></table>`;
+    };
+    return `<h2>Inbox <span class="count">${d.messages.inbox.length}</span></h2>${tableFor(d.messages.inbox, "From")}`
+      + `<h2>Outbox <span class="count">${d.messages.outbox.length}</span></h2>${tableFor(d.messages.outbox, "To")}`;
+  }
+
+  function renderWelcome(errMsg) {
+    $("app").innerHTML = `<div class="panel">`
+      + `<h2>Team-Git Web View</h2>`
+      + (errMsg ? `<div class="notice err">${esc(errMsg)}</div>` : "")
+      + `<p class="muted">View any standalone team-git's status, job cards, activity measures, agents, and messages in your browser — including private GitHub and GitLab repositories.</p>`
+      + `<div class="btn-row">`
+      + `<button type="button" class="btn" id="welcomeConnectBtn">Connect GitHub / GitLab repo…</button>`
+      + `<button type="button" class="btn sec" id="welcomeFolderBtn">Load local team-git folder…</button>`
+      + `</div>`
+      + `<p class="muted small" style="margin-top:14px">Tip: for an online repo, add a one-click link in its <code>JOBS.md</code> pointing to <code>#repo=github:owner/repo</code> or <code>#repo=gitlab:owner/repo</code> (the part after <code>#</code> stays in your browser and is never sent to the hosting server; or use private GitLab Pages with <code>gitlab-ci.example.yml</code>).</p>`
+      + `</div>`;
+    const cBtn = $("welcomeConnectBtn");
+    if (cBtn) { cBtn.addEventListener("click", () => openModal(errMsg)); }
+    const fBtn = $("welcomeFolderBtn");
+    if (fBtn) { fBtn.addEventListener("click", () => $("folderInput").click()); }
+  }
+
+  function render() {
+    const d = state.data;
+    if (!d) { renderWelcome(); return; }
+    const now = new Date();
+    const tg = d.teamGit;
+    document.title = `${tg.shortName || tg.name} · Team-Git Web View`;
+    const repoLink = tg.webBase ? `<a href="${esc(repoFileUrl(tg, "JOBS.md", false))}" target="_blank" rel="noopener noreferrer">JOBS.md on ${tg.provider === "gitlab" ? "GitLab" : "GitHub"}</a>` : "";
+    const commitNote = tg.lastCommit ? `Last commit ${esc(tg.lastCommit.date)} <code>${esc(tg.lastCommit.hash)}</code> ${esc(tg.lastCommit.subject)}` : "";
+    const sourceLabel = {
+      "build": "local data.js", "server": "live local server", "github-api": "GitHub API",
+      "gitlab-api": "GitLab API", "folder": "local folder", "relative-http": "HTTP",
+    }[d.source] || d.source;
+    const canRefresh = d.source === "server" || d.source === "github-api" || d.source === "gitlab-api" || d.source === "relative-http";
+    const fileTabs = [
+      ["jobs", "JOBS", "JOBS.md"],
+      ["agents", "AGENTS", "AGENTS.md"],
+      ["messages", "MESSAGES", "MESSAGES.md"],
+      ["status", "STATUS", "STATUS.md"],
+    ];
+    const navHtml = `<nav class="tabs">`
+      + fileTabs.map(([k, lbl, file]) => `<button type="button" data-tab="${k}" class="file-tab${state.tab === k ? " active" : ""}" title="${file}">${lbl}</button>`).join("")
+      + `<span class="spacer"></span>`
+      + `<button type="button" data-tab="board" class="board-tab${state.tab === "board" ? " active" : ""}" title="A card for each job of ${esc(tg.shortName || tg.name)}, in a column per status">Board</button>`
+      + `</nav>`;
+    let body = "";
+    if (state.tab === "board") { body = renderBoardTab(d, now); }
+    else if (state.tab === "status") { body = renderStatusTab(d); }
+    else if (state.tab === "jobs") { body = renderJobsTab(d); }
+    else if (state.tab === "agents") { body = renderAgentsTab(d); }
+    else if (state.tab === "messages") { body = renderMessagesTab(d); }
+
+    $("app").innerHTML = `<header class="top">`
+      + `<div class="title-row"><h1>${esc(tg.shortName || tg.name)}</h1>${tg.name && tg.name !== tg.shortName ? `<span class="sub">${esc(tg.name)}</span>` : ""}<span class="pill">${esc(sourceLabel)}</span></div>`
+      + `<div class="top-actions">`
+      + (canRefresh ? `<button type="button" class="btn sec" id="refreshBtn">Refresh</button>` : "")
+      + `<button type="button" class="btn sec" id="connectBtn">${state.api ? "Repo / Token" : "Connect repo"}</button>`
+      + `<button type="button" class="btn sec" id="themeBtn" title="Toggle light / dark theme">${currentTheme() === "dark" ? "Light" : "Dark"}</button>`
+      + `</div></header>`
+      + `<div class="top-meta">${[repoLink, commitNote, d.generatedAt ? `Read ${esc(new Date(d.generatedAt).toLocaleString())}` : ""].filter(Boolean).join(" · ")}</div>`
+      + navHtml
+      + `<main>${body}</main>`;
+
+    const sInput = $("searchInput");
+    if (sInput) {
+      sInput.addEventListener("input", () => {
+        const pos = sInput.selectionStart;
+        state.query = sInput.value;
+        render();
+        const again = $("searchInput");
+        if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (e) {} }
+      });
+    }
+    if ($("refreshBtn")) { $("refreshBtn").addEventListener("click", () => refresh()); }
+    if ($("connectBtn")) { $("connectBtn").addEventListener("click", () => openModal()); }
+    if ($("themeBtn")) { $("themeBtn").addEventListener("click", () => { applyTheme(currentTheme() === "dark" ? "light" : "dark"); render(); }); }
+    if ($("expandAllBtn")) {
+      $("expandAllBtn").addEventListener("click", () => {
+        filterJobs(d.jobs).forEach((j) => state.openCards.add(j.id));
+        render();
+      });
+    }
+    if ($("collapseAllBtn")) {
+      $("collapseAllBtn").addEventListener("click", () => {
+        state.openCards.clear();
+        render();
+      });
+    }
+  }
+
+  // Event delegation on #app
+  $("app").addEventListener("click", async (ev) => {
+    const tabBtn = ev.target.closest("[data-tab]");
+    if (tabBtn) {
+      ev.stopPropagation();
+      state.tab = tabBtn.dataset.tab;
+      render();
+      return;
+    }
+    if (ev.target.closest("[data-toggle-status]")) {
+      state.statusFolded = !state.statusFolded;
+      render();
+      return;
+    }
+    const hubBtn = ev.target.closest("[data-hub]");
+    if (hubBtn) {
+      state.hub = hubBtn.dataset.hub;
+      render();
+      return;
+    }
+    const progBtn = ev.target.closest("[data-toggle-prog]");
+    if (progBtn) {
+      ev.stopPropagation();
+      const id = progBtn.dataset.toggleProg;
+      if (state.fullProgress.has(id)) { state.fullProgress.delete(id); } else { state.fullProgress.add(id); }
+      render();
+      return;
+    }
+    const jumpAgent = ev.target.closest("[data-jump-agent]");
+    if (jumpAgent) {
+      ev.stopPropagation();
+      const id = jumpAgent.dataset.jumpAgent;
+      state.tab = "agents";
+      state.openAgents.add(id);
+      render();
+      await ensureAgentLoaded(id);
+      return;
+    }
+    const jumpJob = ev.target.closest("[data-jump-job]");
+    if (jumpJob) {
+      const id = jumpJob.dataset.jumpJob;
+      state.tab = "board";
+      state.query = "";
+      state.hub = "";
+      state.openCards.add(id);
+      render();
+      const card = document.querySelector(`[data-job-card="${CSS.escape(id)}"]`);
+      if (card) {
+        card.scrollIntoView({behavior: "smooth", block: "center"});
+        card.classList.add("flash");
+        setTimeout(() => card.classList.remove("flash"), 1400);
+      }
+      return;
+    }
+    const cardHead = ev.target.closest("[data-toggle-card]");
+    if (cardHead) {
+      const id = cardHead.dataset.toggleCard;
+      const opening = !state.openCards.has(id);
+      if (opening) { state.openCards.add(id); } else { state.openCards.delete(id); }
+      render();
+      if (opening) {
+        const card = document.querySelector(`[data-job-card="${CSS.escape(id)}"]`);
+        if (card) { card.scrollIntoView({block: "nearest", behavior: "smooth"}); }
+      }
+      return;
+    }
+    const agRow = ev.target.closest("[data-toggle-agent]");
+    if (agRow) {
+      const id = agRow.dataset.toggleAgent;
+      if (state.openAgents.has(id)) { state.openAgents.delete(id); render(); return; }
+      state.openAgents.add(id);
+      render();
+      await ensureAgentLoaded(id);
+      return;
+    }
+    const msgRow = ev.target.closest("[data-toggle-msg]");
+    if (msgRow) {
+      const key = msgRow.dataset.toggleMsg;
+      if (state.openMessages.has(key)) { state.openMessages.delete(key); render(); return; }
+      state.openMessages.add(key);
+      render();
+      await ensureMessageLoaded(key);
+    }
+  });
+
+  $("app").addEventListener("change", (ev) => {
+    if (ev.target && ev.target.id === "doubleWideChk") {
+      state.doubleWide = !!ev.target.checked;
+      try { localStorage.setItem("truvist.web.doubleWide", state.doubleWide ? "1" : "0"); } catch (e) {}
+      render();
+    }
+  });
+
+  $("app").addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" || ev.key === " ") {
+      const t = ev.target.closest("[data-toggle-card],[data-toggle-status]");
+      if (t) { ev.preventDefault(); t.click(); }
+    }
+  });
+
+  async function ensureAgentLoaded(id) {
+    const d = state.data;
+    if (!d) { return; }
+    const a = [...d.agents.active, ...d.agents.retired, ...(d.agents.other || [])].find((x) => x.id === id);
+    if (!a || a.statusMd != null) { return; }
+    const [st, pu] = await Promise.all([lazyRead(`${a.rel}/status.md`), lazyRead(`${a.rel}/purpose.md`)]);
+    a.statusMd = st || "*(No status.md)*";
+    a.purposeMd = pu || "*(No purpose.md)*";
+    render();
+  }
+
+  async function ensureMessageLoaded(key) {
+    const d = state.data;
+    if (!d) { return; }
+    const [box, id] = key.split(":");
+    const m = (d.messages[box] || []).find((x) => x.id === id);
+    if (!m || m.contentMd != null) { return; }
+    m.contentMd = (await lazyRead(`${m.rel}/message_content.md`)) || "*(Could not load message_content.md)*";
+    render();
+  }
+
+  // Modal controls
+  function syncProviderFields() {
+    const isGitLab = $("fProvider").value === "gitlab";
+    $("fHostRow").hidden = !isGitLab;
+    $("fTokenHelp").innerHTML = isGitLab
+      ? "GitLab: Personal Access Token with <code>read_api</code> scope. Stored only in your browser, never in URLs or git."
+      : "GitHub: fine-grained PAT with <code>Contents: Read-only</code>. Stored only in your browser, never in URLs or git.";
+  }
+  function openModal(noticeMsg) {
+    const cur = state.api || urlParams() || {provider: "github", repo: "", branch: "main", host: "gitlab.com"};
+    $("fProvider").value = cur.provider || "github";
+    $("fRepo").value = cur.repo || "";
+    $("fBranch").value = cur.branch || "main";
+    $("fHost").value = cur.host && cur.provider === "gitlab" ? cur.host : "gitlab.com";
+    $("fToken").value = "";
+    syncProviderFields();
+    const hasSaved = !!getToken(cur.provider || "github", cur.host || (cur.provider === "gitlab" ? "gitlab.com" : "github.com"));
+    $("fToken").placeholder = hasSaved ? "Token saved in browser (leave blank to keep, or enter new)" : "Leave blank for public repos";
+    $("modalNotice").innerHTML = noticeMsg ? `<div class="notice err">${esc(noticeMsg)}</div>` : "";
+    $("connectModal").hidden = false;
+  }
+  function closeModal() { $("connectModal").hidden = true; }
+
+  $("fProvider").addEventListener("change", syncProviderFields);
+  $("closeModal").addEventListener("click", closeModal);
+  $("connectModal").addEventListener("click", (ev) => { if (ev.target === $("connectModal")) { closeModal(); } });
+  $("pickFolderBtn").addEventListener("click", () => $("folderInput").click());
+  $("folderInput").addEventListener("change", async (ev) => {
+    const files = ev.target.files;
+    if (!files || !files.length) { return; }
+    closeModal();
+    $("app").innerHTML = `<div class="loading">Reading local team-git folder…</div>`;
+    try {
+      state.data = await loadFromFolder(files);
+      state.openCards.clear();
+      render();
+    } catch (err) {
+      renderWelcome(err.message);
+    }
+    ev.target.value = "";
+  });
+
+  $("clearTokenBtn").addEventListener("click", () => {
+    const prov = $("fProvider").value;
+    const host = prov === "gitlab" ? ($("fHost").value.trim() || "gitlab.com") : "github.com";
+    saveToken(prov, host, "", true);
+    $("fToken").value = "";
+    $("fToken").placeholder = "Leave blank for public repos";
+    toast(`Cleared saved ${prov === "gitlab" ? "GitLab" : "GitHub"} token.`);
+  });
+
+  $("copyLinkBtn").addEventListener("click", async () => {
+    const parsed = parseRepoSpec($("fRepo").value.trim(), $("fHost").value.trim());
+    const prov = parsed ? parsed.provider : $("fProvider").value;
+    const repo = parsed ? parsed.repo : $("fRepo").value.trim();
+    if (!repo || !repo.includes("/")) { toast("Enter owner/repo first."); return; }
+    const base = window.location.origin !== "null" ? `${window.location.origin}${window.location.pathname}` : window.location.href.split("?")[0].split("#")[0];
+    const params = new URLSearchParams({repo: `${prov}:${repo}`});
+    const br = $("fBranch").value.trim();
+    if (br && br !== "main") { params.set("branch", br); }
+    const host = $("fHost").value.trim();
+    if (prov === "gitlab" && host && host !== "gitlab.com") { params.set("host", host); }
+    const link = `[Interactive Board](${base}#${params.toString()})`;
+    try {
+      await navigator.clipboard.writeText(link);
+      toast("Copied JOBS.md link to clipboard.");
+    } catch (e) {
+      toast(link);
+    }
+  });
+
+  $("connectForm").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const raw = $("fRepo").value.trim();
+    const selProv = $("fProvider").value;
+    const hostInput = $("fHost").value.trim() || "gitlab.com";
+    const parsed = parseRepoSpec(raw.includes(":") || raw.startsWith("http") ? raw : `${selProv}:${raw}`, hostInput);
+    if (!parsed) {
+      $("modalNotice").innerHTML = `<div class="notice err">Enter a valid repository as <code>owner/repo</code> or a GitHub/GitLab URL.</div>`;
+      return;
+    }
+    const branch = $("fBranch").value.trim() || "main";
+    const tok = $("fToken").value.trim();
+    if (tok) { saveToken(parsed.provider, parsed.host, tok, $("fRemember").checked); }
+    closeModal();
+    // Update URL hash cleanly (never includes token; hash stays local to browser)
+    if (window.location.protocol !== "file:") {
+      const params = new URLSearchParams({repo: `${parsed.provider}:${parsed.repo}`});
+      if (branch !== "main") { params.set("branch", branch); }
+      if (parsed.provider === "gitlab" && parsed.host !== "gitlab.com") { params.set("host", parsed.host); }
+      try { history.replaceState(null, "", `#${params.toString()}`); } catch (e) {}
+    }
+    await runApiLoad({...parsed, branch});
+  });
+
+  async function runApiLoad(cfg) {
+    $("app").innerHTML = `<div class="loading">Loading ${esc(cfg.repo)} from ${cfg.provider === "gitlab" ? "GitLab" : "GitHub"}…</div>`;
+    try {
+      state.data = await loadFromApi(cfg);
+      state.openCards.clear();
+      render();
+    } catch (err) {
+      if (err && err.auth) {
+        renderWelcome(err.message);
+        openModal(err.message);
+      } else {
+        renderWelcome(err ? err.message : "Could not load repository.");
+      }
+    }
+  }
+
+  async function refresh() {
+    if (state.api) {
+      await runApiLoad({provider: state.api.provider, repo: state.api.repo, branch: state.api.branch, host: state.api.host});
+      return;
+    }
+    if (state.data && state.data.source === "server") {
+      try {
+        const r = await fetch("data.json", {cache: "no-store"});
+        if (r.ok) { state.data = await r.json(); render(); toast("Refreshed."); return; }
+      } catch (e) {}
+    }
+    if (state.data && state.data.source === "relative-http") {
+      const fresh = await loadFromRelativeHttp();
+      if (fresh) { state.data = fresh; render(); toast("Refreshed."); }
+    }
+  }
+
+  // Startup auto-detection:
+  // 1. ?repo=... -> GitHub / GitLab API mode
+  // 2. window.TRUVIST_DATA -> local data.js (works on file://)
+  // 3. HTTP fetch("data.json") -> GitLab Pages / GitHub Actions Pages / build.py --serve
+  // 4. HTTP relative fetch("../../JOBS.md") -> branch-root Pages hosting
+  // 5. Welcome / Connect panel
+  async function boot() {
+    const paramCfg = urlParams();
+    if (paramCfg) {
+      await runApiLoad(paramCfg);
+      return;
+    }
+    if (window.TRUVIST_DATA && window.TRUVIST_DATA.version === 1) {
+      state.data = window.TRUVIST_DATA;
+      render();
+      return;
+    }
+    if (window.location.protocol === "http:" || window.location.protocol === "https:") {
+      try {
+        const r = await fetch("data.json", {cache: "no-store"});
+        if (r.ok) {
+          const json = await r.json();
+          if (json && json.version === 1) {
+            state.data = json;
+            render();
+            return;
+          }
+        }
+      } catch (e) {}
+      try {
+        const rel = await loadFromRelativeHttp();
+        if (rel) {
+          state.data = rel;
+          render();
+          return;
+        }
+      } catch (e) {}
+    }
+    renderWelcome();
+  }
+
+  if (typeof window.addEventListener === "function") {
+    window.addEventListener("hashchange", () => {
+      const cfg = urlParams();
+      if (cfg) { runApiLoad(cfg); }
+    });
+  }
+
+  boot();
+}());
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # open-vscode
 
-Three one-page redirects, for links that GitHub keeps clickable to custom URL schemes that it otherwise drops when it renders Markdown, since it keeps only `https` (and a few others, never a scheme it does not recognize).
+Three one-page redirects — for links that GitHub keeps clickable to custom URL schemes that it otherwise drops when it renders Markdown, since it keeps only `https` (and a few others, never a scheme it does not recognize) — plus a client-side TruVist-style board viewer for team-gits.
 
 ## Open a folder in VS Code
 
@@ -35,3 +35,16 @@ https://caiwei-stanford.github.io/open-vscode/evernote.html#user/shard/note-id/n
 
 - The note's link stays on your computer, the same as the other redirects' paths and names: browsers never send the part after `#` to a server.
 - The page opens nothing but an `evernote:///view/` path made of letters, digits, `_`, `-` and `/`. Anything else just shows its instructions.
+
+## View a team-git's interactive board
+
+```
+https://caiwei-stanford.github.io/open-vscode/board.html#repo=github:owner/repo
+https://caiwei-stanford.github.io/open-vscode/board.html#repo=gitlab:owner/repo
+```
+
+`board.html` is a self-contained, TruVist-style web view for a standalone team-git (copied from `Team_Orchestra`'s `resources/web-view/index.html`). It renders the team-git's `STATUS.md`, interactive job cards, activity measures, `AGENTS.md`, and `MESSAGES.md` directly in your browser.
+
+- The page itself holds no repository data: all files are fetched directly from the GitHub or GitLab REST API inside your browser.
+- The repository name stays after `#`, so browsers never send it to GitHub Pages' servers.
+- For private repositories, GitHub and GitLab enforce their own authentication: the page prompts you once per browser for a Personal Access Token (GitHub `Contents: Read-only` fine-grained PAT or classic `repo` PAT; GitLab `read_api` PAT), stored only in your browser (`localStorage` or `sessionStorage`), never in URLs or git.
