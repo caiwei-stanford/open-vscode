@@ -275,6 +275,18 @@ table.weeks tbody th { text-align: left; font-weight: 500; color: var(--muted); 
 .card.open .more { display: block; }
 .card .more h4 { margin: 10px 0 4px; font-size: 0.9em; color: var(--muted); text-transform: none; }
 .card .more h4:first-child { margin-top: 2px; }
+.atlas-group { margin: 0 0 18px; }
+.atlas-group > h3 { margin: 4px 2px 8px; display: flex; align-items: center; gap: 6px; font-size: 0.96em; }
+.atlas-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; align-items: start; }
+@media (min-width: 640px) { .atlas-grid.double-wide > .card.open { grid-column: span 2; } }
+.jblocks { display: flex; flex-wrap: wrap; gap: 3px; }
+.jblock { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.atlas-activity { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.atlas-jobs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 0.9em; }
+.atlas-jobs li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.atlas-jobs .num { color: var(--muted); font-variant-numeric: tabular-nums; }
+.atlas-jobs .name { font-weight: 600; overflow-wrap: anywhere; }
+.card .note { font-size: 0.86em; color: var(--muted); font-style: italic; }
 .card-actions { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border-soft); font-size: 0.88em; align-items: center; }
 
 /* Tables (Jobs, Agents, Messages) */
@@ -377,7 +389,7 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
         </div>
         <div class="form-row">
           <label for="fRepo">Repository (owner/repo or URL)</label>
-          <input type="text" id="fRepo" placeholder="e.g. caiwei-stanford/ImpSample_Project" required>
+          <input type="text" id="fRepo" placeholder="e.g. owner/team-git" required>
         </div>
       </div>
       <div class="form-grid">
@@ -391,9 +403,9 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
         </div>
       </div>
       <div class="form-row">
-        <label for="fToken">Read-only Personal Access Token (required for private repos)</label>
+        <label for="fToken">Personal Access Token (required for private repos)</label>
         <input type="password" id="fToken" autocomplete="off" placeholder="Leave blank for public repos or to reuse saved token">
-        <div class="muted small" id="fTokenHelp">GitHub: fine-grained PAT with <code>Contents: Read-only</code>. Stored only in your browser, never in URLs or git.</div>
+        <div class="muted small" id="fTokenHelp">GitHub: Classic PAT with <code>repo</code> scope (works for all your repos and collaborators' repos; fine-grained <code>Contents: Read-only</code> works only for your own repos). Stored only in your browser, never in URLs or git.</div>
       </div>
       <label class="check-line"><input type="checkbox" id="fRemember" checked> Remember token in this browser (uncheck for this tab only)</label>
       <div class="btn-row">
@@ -414,6 +426,7 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
 <div class="toast" id="toast" hidden></div>
 
 <script src="data.js" onerror="void 0"></script>
+<script src="atlas.js" onerror="void 0"></script>
 <script>
 (function () {
   "use strict";
@@ -434,13 +447,33 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
     if (localStorage.getItem("truvist.web.doubleWide") === "0") { savedDoubleWide = false; }
   } catch (e) {}
 
+  // The tab to open first: `tab=` in the URL, as `#repo=github:owner/repo&tab=agents`, `#tab=jobs` for a local page,
+  // or `?tab=status`; Board when it is absent or unknown. The open tab is kept in the URL's hash as it changes.
+  const TAB_NAMES = ["board", "atlas", "jobs", "agents", "messages", "status"];
+  function hashParts() {
+    const hashRaw = window.location.hash.replace(/^#/, "");
+    return hashRaw ? hashRaw.split("&").filter((p) => p) : [];
+  }
+  function urlTab() {
+    const fromSearch = new URLSearchParams(window.location.search).get("tab");
+    const fromHash = hashParts().filter((p) => /^tab=/.test(p)).map((p) => decodeURIComponent(p.slice(4)))[0];
+    const t = String(fromHash || fromSearch || "").toLowerCase();
+    return TAB_NAMES.includes(t) ? t : "";
+  }
+  function syncTabToUrl() {
+    const parts = hashParts().filter((p) => !/^tab=/.test(p));
+    if (state.tab !== "board") { parts.push(`tab=${state.tab}`); }
+    try { history.replaceState(null, "", parts.length ? `#${parts.join("&")}` : window.location.pathname + window.location.search); } catch (e) {}
+  }
+
   const state = {
     data: null,
-    tab: "board",
+    tab: urlTab() || "board",
     query: "",
     hub: "",
     doubleWide: savedDoubleWide,
     openCards: new Set(),
+    openAtlas: new Set(),
     fullProgress: new Set(),
     openAgents: new Set(),
     openMessages: new Set(),
@@ -1042,12 +1075,13 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
     const now = new Date();
     const sinceIso = new Date(dayStartMs(now, DAYS + 1)).toISOString();
 
-    const [jobsMd, statusMd, agentsMd, messagesMd, commits] = await Promise.all([
+    const [jobsMd, statusMd, agentsMd, messagesMd, commits, trackedMd] = await Promise.all([
       client.readFile("JOBS.md"),
       client.readFile("STATUS.md"),
       client.readFile("AGENTS.md"),
       client.readFile("MESSAGES.md"),
       client.commitsSince(sinceIso).catch(() => []),
+      atlas() ? client.readFile(atlas().TRACKED_LIST).catch(() => null) : Promise.resolve(null),
     ]);
     if (jobsMd == null) {
       const hasToken = !!getToken(cfg.provider, cfg.host);
@@ -1130,6 +1164,7 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
       jobs,
       agents,
       messages,
+      atlas: trackedMd && atlas() ? atlas().atlasFromList(trackedMd) : null,
     };
   }
 
@@ -1485,6 +1520,18 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
       + `<h2>Outbox <span class="count">${d.messages.outbox.length}</span></h2>${tableFor(d.messages.outbox, "To")}`;
   }
 
+  // The Atlas, from atlas.js, given this page's helpers the first time it is needed; null without atlas.js
+  let atlasMod;
+  function atlas() {
+    if (atlasMod === undefined) {
+      atlasMod = typeof window.TeamGitAtlas === "function" ? window.TeamGitAtlas({
+        DAYS, QUIET_DAYS, STATUS_ORDER, STATUS_COLORS, state, render, esc, plain, scanTables, parseRepoSpec, makeApiClient,
+        dayStartMs, parseJobsMd, mapPool, statusDateSec, parseMessagesMd, perDay, perWeek, renderSpark, renderWeeksTable, ago, chip,
+      }) : null;
+    }
+    return atlasMod;
+  }
+
   function renderWelcome(errMsg) {
     $("app").innerHTML = `<div class="panel">`
       + `<h2>Team-Git Web View</h2>`
@@ -1515,6 +1562,8 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
       "gitlab-api": "GitLab API", "folder": "local folder", "relative-http": "HTTP",
     }[d.source] || d.source;
     const canRefresh = d.source === "server" || d.source === "github-api" || d.source === "gitlab-api" || d.source === "relative-http";
+    const hasAtlas = !!(d.atlas && atlas());
+    if (state.tab === "atlas" && !hasAtlas) { state.tab = "board"; }
     const fileTabs = [
       ["jobs", "JOBS", "JOBS.md"],
       ["agents", "AGENTS", "AGENTS.md"],
@@ -1525,9 +1574,11 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
       + fileTabs.map(([k, lbl, file]) => `<button type="button" data-tab="${k}" class="file-tab${state.tab === k ? " active" : ""}" title="${file}">${lbl}</button>`).join("")
       + `<span class="spacer"></span>`
       + `<button type="button" data-tab="board" class="board-tab${state.tab === "board" ? " active" : ""}" title="A card for each job of ${esc(tg.shortName || tg.name)}, in a column per status">Board</button>`
+      + (hasAtlas ? `<button type="button" data-tab="atlas" class="board-tab${state.tab === "atlas" ? " active" : ""}" title="A card for each project that ${esc(tg.shortName || tg.name)} oversees">Atlas</button>` : "")
       + `</nav>`;
     let body = "";
     if (state.tab === "board") { body = renderBoardTab(d, now); }
+    else if (state.tab === "atlas") { body = atlas().renderAtlasTab(d, now); }
     else if (state.tab === "status") { body = renderStatusTab(d); }
     else if (state.tab === "jobs") { body = renderJobsTab(d); }
     else if (state.tab === "agents") { body = renderAgentsTab(d); }
@@ -1559,12 +1610,14 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
     if ($("themeBtn")) { $("themeBtn").addEventListener("click", () => { applyTheme(currentTheme() === "dark" ? "light" : "dark"); render(); }); }
     if ($("expandAllBtn")) {
       $("expandAllBtn").addEventListener("click", () => {
+        if (state.tab === "atlas" && d.atlas) { d.atlas.projects.forEach((p) => state.openAtlas.add(p.key)); render(); return; }
         filterJobs(d.jobs).forEach((j) => state.openCards.add(j.id));
         render();
       });
     }
     if ($("collapseAllBtn")) {
       $("collapseAllBtn").addEventListener("click", () => {
+        if (state.tab === "atlas") { state.openAtlas.clear(); render(); return; }
         state.openCards.clear();
         render();
       });
@@ -1577,6 +1630,7 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
     if (tabBtn) {
       ev.stopPropagation();
       state.tab = tabBtn.dataset.tab;
+      syncTabToUrl();
       render();
       return;
     }
@@ -1604,6 +1658,7 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
       ev.stopPropagation();
       const id = jumpAgent.dataset.jumpAgent;
       state.tab = "agents";
+      syncTabToUrl();
       state.openAgents.add(id);
       render();
       await ensureAgentLoaded(id);
@@ -1613,6 +1668,7 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
     if (jumpJob) {
       const id = jumpJob.dataset.jumpJob;
       state.tab = "board";
+      syncTabToUrl();
       state.query = "";
       state.hub = "";
       state.openCards.add(id);
@@ -1635,6 +1691,13 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
         const card = document.querySelector(`[data-job-card="${CSS.escape(id)}"]`);
         if (card) { card.scrollIntoView({block: "nearest", behavior: "smooth"}); }
       }
+      return;
+    }
+    const atlasHead = ev.target.closest("[data-toggle-atlas]");
+    if (atlasHead) {
+      const key = atlasHead.dataset.toggleAtlas;
+      if (state.openAtlas.has(key)) { state.openAtlas.delete(key); } else { state.openAtlas.add(key); }
+      render();
       return;
     }
     const agRow = ev.target.closest("[data-toggle-agent]");
@@ -1666,7 +1729,7 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
 
   $("app").addEventListener("keydown", (ev) => {
     if (ev.key === "Enter" || ev.key === " ") {
-      const t = ev.target.closest("[data-toggle-card],[data-toggle-status]");
+      const t = ev.target.closest("[data-toggle-card],[data-toggle-status],[data-toggle-atlas]");
       if (t) { ev.preventDefault(); t.click(); }
     }
   });
@@ -1698,7 +1761,7 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
     $("fHostRow").hidden = !isGitLab;
     $("fTokenHelp").innerHTML = isGitLab
       ? "GitLab: Personal Access Token with <code>read_api</code> scope. Stored only in your browser, never in URLs or git."
-      : "GitHub: fine-grained PAT with <code>Contents: Read-only</code>. Stored only in your browser, never in URLs or git.";
+      : "GitHub: Classic PAT with <code>repo</code> scope (works for all your repos and collaborators' repos; fine-grained <code>Contents: Read-only</code> works only for your own repos). Stored only in your browser, never in URLs or git.";
   }
   function openModal(noticeMsg) {
     const cur = state.api || urlParams() || {provider: "github", repo: "", branch: "main", host: "gitlab.com"};
@@ -1782,6 +1845,7 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
       const params = new URLSearchParams({repo: `${parsed.provider}:${parsed.repo}`});
       if (branch !== "main") { params.set("branch", branch); }
       if (parsed.provider === "gitlab" && parsed.host !== "gitlab.com") { params.set("host", parsed.host); }
+      if (state.tab !== "board") { params.set("tab", state.tab); }
       try { history.replaceState(null, "", `#${params.toString()}`); } catch (e) {}
     }
     await runApiLoad({...parsed, branch});
@@ -1863,8 +1927,12 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
 
   if (typeof window.addEventListener === "function") {
     window.addEventListener("hashchange", () => {
+      const tab = urlTab() || "board";
       const cfg = urlParams();
-      if (cfg) { runApiLoad(cfg); }
+      const cur = state.api;
+      const same = cfg && cur && cfg.provider === cur.provider && cfg.repo === cur.repo && cfg.branch === cur.branch && cfg.host === cur.host;
+      if (cfg && !same) { state.tab = tab; runApiLoad(cfg); return; }
+      if (tab !== state.tab) { state.tab = tab; render(); }
     });
   }
 
