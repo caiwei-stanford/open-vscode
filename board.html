@@ -130,7 +130,7 @@ header.top {
 .title-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
 header.top h1 { font-size: 1.55em; font-weight: 650; margin: 0; }
 header.top .sub { font-size: 0.92em; color: var(--muted); }
-.top-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 0.9em; color: var(--muted); margin: 2px 0 8px; }
+.top-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 0.9em; color: var(--muted); margin: 2px 0 8px; overflow-wrap: anywhere; }
 .top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 
 .btn {
@@ -335,7 +335,17 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
 }
 .form-row input:focus, .form-row select:focus { outline: 1px solid var(--focus); border-color: var(--focus); }
 .form-grid { display: grid; grid-template-columns: 140px 1fr; gap: 10px; }
-@media (max-width: 520px) { .form-grid { grid-template-columns: 1fr; } }
+@media (max-width: 520px) {
+  .form-grid { grid-template-columns: 1fr; }
+  .wrap { padding: 10px 12px 28px; }
+  nav.tabs { flex-wrap: wrap; overflow-x: visible; gap: 0 4px; }
+  nav.tabs .file-tab { flex-shrink: 0; min-width: auto; }
+  nav.tabs .spacer { flex: 1 0 100%; height: 0; min-width: 0; }
+  nav.tabs button { padding: 7px 8px; font-size: 0.93em; }
+  .kanban, .atlas-grid { grid-template-columns: 1fr; }
+  .toolbar input[type="search"] { min-width: 0; flex: 1 1 100%; }
+  table.grid { display: block; overflow-x: auto; }
+}
 .check-line { display: inline-flex; align-items: center; gap: 6px; font-size: 0.92em; cursor: pointer; }
 .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
 .divider { border: none; border-top: 1px solid var(--border); margin: 18px 0; }
@@ -427,6 +437,7 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
 
 <script src="data.js" onerror="void 0"></script>
 <script src="atlas.js" onerror="void 0"></script>
+<script src="now.js" onerror="void 0"></script>
 <script>
 (function () {
   "use strict";
@@ -449,7 +460,7 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
 
   // The tab to open first: `tab=` in the URL, as `#repo=github:owner/repo&tab=agents`, `#tab=jobs` for a local page,
   // or `?tab=status`; Board when it is absent or unknown. The open tab is kept in the URL's hash as it changes.
-  const TAB_NAMES = ["board", "atlas", "jobs", "agents", "messages", "status"];
+  const TAB_NAMES = ["board", "atlas", "now", "jobs", "agents", "messages", "status"];
   function hashParts() {
     const hashRaw = window.location.hash.replace(/^#/, "");
     return hashRaw ? hashRaw.split("&").filter((p) => p) : [];
@@ -1093,6 +1104,8 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
       );
     }
 
+    const nowPromise = trackedMd && nowView() ? nowView().fetchSnapshot(cfg).catch(() => null) : Promise.resolve(null);
+
     const {jobs, hubs} = parseJobsMd(jobsMd);
     const agents = parseAgentsMd(agentsMd);
     const messages = parseMessagesMd(messagesMd);
@@ -1165,6 +1178,7 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
       agents,
       messages,
       atlas: trackedMd && atlas() ? atlas().atlasFromList(trackedMd) : null,
+      now: await nowPromise,
     };
   }
 
@@ -1532,7 +1546,19 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
     return atlasMod;
   }
 
+  // The Now tab, from now.js, given this page's helpers the first time it is needed; null without now.js
+  let nowMod;
+  function nowView() {
+    if (nowMod === undefined) {
+      nowMod = typeof window.TeamGitNow === "function" ? window.TeamGitNow({
+        state, render, esc, chip, toast, decodeBase64Utf8, getToken,
+      }) : null;
+    }
+    return nowMod;
+  }
+
   function renderWelcome(errMsg) {
+    if (nowView()) { nowView().stopTimer(); }
     $("app").innerHTML = `<div class="panel">`
       + `<h2>Team-Git Web View</h2>`
       + (errMsg ? `<div class="notice err">${esc(errMsg)}</div>` : "")
@@ -1563,7 +1589,9 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
     }[d.source] || d.source;
     const canRefresh = d.source === "server" || d.source === "github-api" || d.source === "gitlab-api" || d.source === "relative-http";
     const hasAtlas = !!(d.atlas && atlas());
+    const hasNow = !!(d.atlas && d.now && nowView() && nowView().isValidSnapshot(d.now));
     if (state.tab === "atlas" && !hasAtlas) { state.tab = "board"; }
+    if (state.tab === "now" && !hasNow) { state.tab = "board"; }
     const fileTabs = [
       ["jobs", "JOBS", "JOBS.md"],
       ["agents", "AGENTS", "AGENTS.md"],
@@ -1575,10 +1603,12 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
       + `<span class="spacer"></span>`
       + `<button type="button" data-tab="board" class="board-tab${state.tab === "board" ? " active" : ""}" title="A card for each job of ${esc(tg.shortName || tg.name)}, in a column per status">Board</button>`
       + (hasAtlas ? `<button type="button" data-tab="atlas" class="board-tab${state.tab === "atlas" ? " active" : ""}" title="A card for each project that ${esc(tg.shortName || tg.name)} oversees">Atlas</button>` : "")
+      + (hasNow ? `<button type="button" data-tab="now" class="board-tab${state.tab === "now" ? " active" : ""}" title="View-only snapshot of TruVist's Now tab">Now</button>` : "")
       + `</nav>`;
     let body = "";
     if (state.tab === "board") { body = renderBoardTab(d, now); }
     else if (state.tab === "atlas") { body = atlas().renderAtlasTab(d, now); }
+    else if (state.tab === "now") { body = nowView().renderNowTab(d, now); }
     else if (state.tab === "status") { body = renderStatusTab(d); }
     else if (state.tab === "jobs") { body = renderJobsTab(d); }
     else if (state.tab === "agents") { body = renderAgentsTab(d); }
@@ -1622,6 +1652,7 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
         render();
       });
     }
+    if (nowView()) { nowView().syncTimer(); }
   }
 
   // Event delegation on #app
@@ -1733,6 +1764,11 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
       if (t) { ev.preventDefault(); t.click(); }
     }
   });
+
+  $("app").addEventListener("toggle", (ev) => {
+    const key = ev.target && ev.target.dataset ? ev.target.dataset.nowFold : "";
+    if (key && nowView()) { nowView().trackFold(key, !!ev.target.open); }
+  }, true);
 
   async function ensureAgentLoaded(id) {
     const d = state.data;
@@ -1868,6 +1904,10 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
   }
 
   async function refresh() {
+    if (state.tab === "now" && nowView()) {
+      await nowView().refreshNow(true);
+      return;
+    }
     if (state.api) {
       await runApiLoad({provider: state.api.provider, repo: state.api.repo, branch: state.api.branch, host: state.api.host});
       return;
@@ -1907,6 +1947,9 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
         if (r.ok) {
           const json = await r.json();
           if (json && json.version === 1) {
+            if (json.atlas && !json.now && nowView()) {
+              json.now = await nowView().fetchSnapshot(null).catch(() => null);
+            }
             state.data = json;
             render();
             return;
