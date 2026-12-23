@@ -1,7 +1,7 @@
 // The Now tab of the team-git web view (job 00056): index.html loads this file if present and passes its helpers.
 // Kept apart from index.html so index.html stays under 100 KB; without this file, the page has no Now tab.
 // Reads the minimal JSON snapshot published by TruVist to refs/truvist/now (now.json), keeps it in memory only,
-// renders every snapshot string strictly as escaped plain text, and refreshes every minute while on screen.
+// renders every snapshot string strictly as escaped plain text, and updates on page load or when Refresh is pressed.
 window.TeamGitNow = function (v) {
   "use strict";
   const {state, render, esc, chip, toast, decodeBase64Utf8, getToken} = v;
@@ -9,8 +9,6 @@ window.TeamGitNow = function (v) {
   const REF = "refs/truvist/now";
   const FILE = "now.json";
   const STALE_MS = 10 * 60 * 1000;
-  const POLL_MS = 60 * 1000;
-  const RESUME_MIN_MS = 15 * 1000;
   const SHA_RE = /^[0-9a-f]{40,64}$/;
   const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
   const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -29,11 +27,8 @@ window.TeamGitNow = function (v) {
   });
   const str = (x) => (typeof x === "string" ? x : "");
 
-  let pollTimer = null;
-  let polling = false;
-  let lastFetchAt = 0;
+  let refreshing = false;
   let lastError = "";
-  let visBound = false;
   let clickBound = false;
   const openFolds = new Set();
   const closedSections = new Set();
@@ -186,7 +181,7 @@ window.TeamGitNow = function (v) {
       if (r.status === 404) { return null; }
       if (!r.ok) { throw new Error(`HTTP ${r.status} reading ${FILE}`); }
       const snap = await r.json();
-      if (isValidSnapshot(snap)) { lastFetchAt = bust; lastError = ""; return snap; }
+      if (isValidSnapshot(snap)) { lastError = ""; return snap; }
       return null;
     }
     const token = getToken(apiCfg.provider, apiCfg.host);
@@ -199,7 +194,7 @@ window.TeamGitNow = function (v) {
       if (r.status === 401 || r.status === 403) { throw Object.assign(new Error(`GitLab authentication required (${r.status})`), {auth: true}); }
       if (!r.ok) { throw new Error(`GitLab API error ${r.status} reading ${REF}`); }
       const snap = JSON.parse(await r.text());
-      if (isValidSnapshot(snap)) { lastFetchAt = bust; lastError = ""; return snap; }
+      if (isValidSnapshot(snap)) { lastError = ""; return snap; }
       return null;
     }
     if (!GH_REPO_RE.test(str(apiCfg.repo))) { return null; }
@@ -224,21 +219,20 @@ window.TeamGitNow = function (v) {
     const fileData = await fileRes.json();
     if (!fileData || typeof fileData.content !== "string") { return null; }
     const snap = JSON.parse(decodeBase64Utf8(fileData.content));
-    if (isValidSnapshot(snap)) { lastFetchAt = bust; lastError = ""; return snap; }
+    if (isValidSnapshot(snap)) { lastError = ""; return snap; }
     return null;
   }
 
   async function refreshNow(manual = false) {
     const d = state.data;
-    if (!d || !d.atlas || polling) { return; }
+    if (!d || !d.atlas || refreshing) { return; }
     if (!state.api && d.source !== "server") {
       if (manual) { render(); }
       return;
     }
-    polling = true;
+    refreshing = true;
     try {
       const snap = await fetchSnapshot(state.api || null);
-      lastFetchAt = Date.now();
       if (state.data !== d) { return; }
       if (snap) {
         d.now = snap;
@@ -247,53 +241,16 @@ window.TeamGitNow = function (v) {
       if (state.tab === "now") { render(); }
       if (manual && toast) { toast(snap ? "Now snapshot refreshed." : "No Now snapshot found."); }
     } catch (err) {
-      lastFetchAt = Date.now();
       lastError = err && err.message ? err.message : "Could not refresh snapshot";
       if (state.data === d && state.tab === "now") { render(); }
     } finally {
-      polling = false;
+      refreshing = false;
     }
   }
 
-  function isVisible() {
-    return typeof document === "undefined" || document.visibilityState !== "hidden";
-  }
-
-  function stopTimer() {
-    if (pollTimer) {
-      clearInterval(pollTimer);
-      pollTimer = null;
-    }
-  }
-
-  function onVisibility() {
-    if (!isVisible()) {
-      stopTimer();
-      return;
-    }
-    if (state.tab === "now" && state.data && state.data.now) {
-      if (Date.now() - lastFetchAt >= RESUME_MIN_MS) { refreshNow(false); }
-      syncTimer();
-    }
-  }
-
-  function syncTimer() {
-    if (!visBound && typeof document !== "undefined" && typeof document.addEventListener === "function") {
-      visBound = true;
-      document.addEventListener("visibilitychange", onVisibility);
-    }
-    const active = state.tab === "now" && state.data && isValidSnapshot(state.data.now) && isVisible();
-    if (!active) {
-      stopTimer();
-      return;
-    }
-    if (!pollTimer) {
-      pollTimer = setInterval(() => {
-        if (state.tab !== "now" || !isVisible()) { stopTimer(); return; }
-        refreshNow(false);
-      }, POLL_MS);
-    }
-  }
+  // Kept as no-ops for index.html compatibility: Now updates only on page reload or when Refresh is pressed.
+  function stopTimer() {}
+  function syncTimer() {}
 
   function arr(list) { return Array.isArray(list) ? list : []; }
 
@@ -466,7 +423,7 @@ window.TeamGitNow = function (v) {
     const bar = `<div class="now-bar">`
       + `<div class="now-bar-meta">`
       + `<span>Snapshot made <strong>${esc(formatStamp(genMs))}</strong>${Number.isFinite(genMs) ? ` (${esc(agoPhrase(genMs, nowMs))})` : ""}</span>`
-      + `<span>View-only · updates every minute</span>`
+      + `<span>View-only · press Refresh to update</span>`
       + (lastError ? `<span class="now-err">Last refresh failed: ${esc(lastError)}</span>` : "")
       + `</div>`
       + `<div class="now-bar-actions">`
@@ -523,7 +480,7 @@ window.TeamGitNow = function (v) {
   }
 
   return {
-    REF, FILE, STALE_MS, POLL_MS,
+    REF, FILE, STALE_MS,
     isValidSnapshot, fetchSnapshot, refreshNow, renderNowTab, syncTimer, stopTimer, trackFold,
   };
 };
