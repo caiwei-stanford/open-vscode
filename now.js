@@ -16,6 +16,7 @@ window.TeamGitNow = function (v) {
   const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
   const GH_REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
   const ALLOWED_STATES = new Set(["asks", "done", "tool", "runs", "error", "interrupted", "stopped", "working"]);
+  const SECTION_KEYS = ["sec:working", "sec:needsYou", "sec:toAdd", "sec:toReview", "sec:othersToReview"];
   const STATE_META = Object.assign(Object.create(null), {
     asks: {label: "asks", title: "Waiting for your answer"},
     done: {label: "done", title: "Turn finished"},
@@ -33,7 +34,9 @@ window.TeamGitNow = function (v) {
   let lastFetchAt = 0;
   let lastError = "";
   let visBound = false;
+  let clickBound = false;
   const openFolds = new Set();
+  const closedSections = new Set();
 
   // Inject self-contained Now tab styles once (only when running in a browser DOM).
   function injectStyles() {
@@ -44,9 +47,14 @@ window.TeamGitNow = function (v) {
     style.textContent = `
 .now-wrap { max-width: 920px; }
 .now-bar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
-  font-size: 0.9em; color: var(--muted); margin: 0 0 12px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px 12px; margin: 0 0 12px;
 }
+.now-bar-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
+  font-size: 0.9em; color: var(--muted);
+}
+.now-bar-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .now-stale {
   padding: 10px 12px; margin: 0 0 14px; border-radius: 6px;
   border: 1px solid var(--danger); border-left: 4px solid var(--danger);
@@ -55,9 +63,23 @@ window.TeamGitNow = function (v) {
 }
 .now-stale strong { color: var(--danger); }
 .now-err { font-size: 0.88em; color: var(--warn); }
-.now-sec { margin: 0 0 18px; }
-.now-sec h2 { margin: 16px 0 4px; font-size: 1.12em; display: flex; align-items: center; gap: 7px; }
-.now-sec:first-of-type h2 { margin-top: 6px; }
+.now-sec { margin: 0 0 8px; }
+.now-sec[open] { margin-bottom: 18px; }
+.now-sec > summary.now-sec-head {
+  cursor: pointer; list-style: none; padding: 6px 4px; margin: 4px 0 0;
+  border-radius: 6px; font-size: 1.12em; font-weight: 600;
+  display: flex; align-items: center; gap: 7px; color: var(--fg);
+  user-select: none; -webkit-user-select: none;
+}
+.now-sec:first-of-type > summary.now-sec-head { margin-top: 0; }
+.now-sec > summary.now-sec-head:hover { background: var(--hover); }
+.now-sec > summary.now-sec-head:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.now-sec > summary.now-sec-head::-webkit-details-marker { display: none; }
+.now-sec > summary.now-sec-head::before {
+  content: "\\25B8"; display: inline-block; width: 0.9em; font-size: 0.85em; color: var(--muted);
+}
+.now-sec[open] > summary.now-sec-head::before { content: "\\25BE"; }
+.now-sec-body { margin-top: 6px; }
 .now-key {
   display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 2px 0 8px;
   font-size: 0.85em; color: var(--muted);
@@ -361,6 +383,26 @@ window.TeamGitNow = function (v) {
     return `<div class="now-key">${present.map((k) => `<span class="${safeStateClass(k)}"><span class="now-dot"></span>${esc(STATE_META[k].label)}</span>`).join("")}</div>`;
   }
 
+  function bindActions() {
+    if (clickBound || typeof document === "undefined" || typeof document.getElementById !== "function") { return; }
+    const app = document.getElementById("app");
+    if (!app || typeof app.addEventListener !== "function") { return; }
+    clickBound = true;
+    app.addEventListener("click", (ev) => {
+      const btn = ev.target && typeof ev.target.closest === "function" ? ev.target.closest("[data-now-action]") : null;
+      if (!btn || state.tab !== "now") { return; }
+      const act = btn.dataset ? btn.dataset.nowAction : "";
+      if (act === "expand") {
+        closedSections.clear();
+        render();
+      } else if (act === "collapse") {
+        SECTION_KEYS.forEach((k) => closedSections.add(k));
+        openFolds.clear();
+        render();
+      }
+    });
+  }
+
   function renderFold(key, label, itemsHtml, count) {
     if (!count) { return ""; }
     const isOpen = openFolds.has(key) ? " open" : "";
@@ -369,8 +411,18 @@ window.TeamGitNow = function (v) {
       + `<ul class="now-list">${itemsHtml}</ul></details>`;
   }
 
+  function renderSection(key, title, count, bodyHtml) {
+    const isOpen = closedSections.has(key) ? "" : " open";
+    return `<details class="now-sec" data-now-fold="${esc(key)}"${isOpen}>`
+      + `<summary class="now-sec-head"><span class="now-sec-title" role="heading" aria-level="2">${esc(title)}</span>`
+      + ` <span class="count">${count}</span></summary>`
+      + `<div class="now-sec-body">${bodyHtml}</div>`
+      + `</details>`;
+  }
+
   function renderNowTab(d, now) {
     injectStyles();
+    bindActions();
     const snap = d && d.now;
     if (!isValidSnapshot(snap)) {
       return `<p class="muted">No Now snapshot is available.</p>`;
@@ -412,9 +464,15 @@ window.TeamGitNow = function (v) {
       : "";
 
     const bar = `<div class="now-bar">`
+      + `<div class="now-bar-meta">`
       + `<span>Snapshot made <strong>${esc(formatStamp(genMs))}</strong>${Number.isFinite(genMs) ? ` (${esc(agoPhrase(genMs, nowMs))})` : ""}</span>`
       + `<span>View-only · updates every minute</span>`
       + (lastError ? `<span class="now-err">Last refresh failed: ${esc(lastError)}</span>` : "")
+      + `</div>`
+      + `<div class="now-bar-actions">`
+      + `<button type="button" class="btn sec small" data-now-action="expand">Expand all</button>`
+      + `<button type="button" class="btn sec small" data-now-action="collapse">Collapse all</button>`
+      + `</div>`
       + `</div>`;
 
     const workingHtml = (activeWorking.length || recentWorking.length)
@@ -435,28 +493,32 @@ window.TeamGitNow = function (v) {
       : `<p class="muted">No job waits for review.</p>`)
       + renderFold("paused", "Paused", pausedReview.map((c) => renderReviewItem(c, nowMs, "paused")).join(""), pausedReview.length);
 
+    const othersBody = (othersReview.length
+      ? `<ul class="now-list">${othersReview.map((c) => renderReviewItem(c, nowMs, "others")).join("")}</ul>`
+      : `<p class="muted">No job of another human's agent waits for review.</p>`)
+      + renderFold("wait", "Wait for others", waitReview.map((c) => renderReviewItem(c, nowMs, "wait")).join(""), waitReview.length);
+
     const othersSection = (othersReview.length || waitReview.length)
-      ? `<section class="now-sec"><h2>Others' jobs to review <span class="count">${othersReview.length}</span></h2>`
-        + (othersReview.length
-          ? `<ul class="now-list">${othersReview.map((c) => renderReviewItem(c, nowMs, "others")).join("")}</ul>`
-          : `<p class="muted">No job of another human's agent waits for review.</p>`)
-        + renderFold("wait", "Wait for others", waitReview.map((c) => renderReviewItem(c, nowMs, "wait")).join(""), waitReview.length)
-        + `</section>`
+      ? renderSection("sec:othersToReview", "Others' jobs to review", othersReview.length, othersBody)
       : "";
 
     return `<div class="now-wrap">`
       + staleBanner
       + bar
-      + `<section class="now-sec"><h2>Working <span class="count">${activeWorking.length}</span></h2>${workingHtml}</section>`
-      + `<section class="now-sec"><h2>Needs you <span class="count">${pressing.length}</span></h2>${renderKey(needsAll)}${needsHtml}</section>`
-      + `<section class="now-sec"><h2>To add <span class="count">${toAdd.length}</span></h2>${addHtml}</section>`
-      + `<section class="now-sec"><h2>To review <span class="count">${mineReview.length}</span></h2>${reviewHtml}</section>`
+      + renderSection("sec:working", "Working", activeWorking.length, workingHtml)
+      + renderSection("sec:needsYou", "Needs you", pressing.length, renderKey(needsAll) + needsHtml)
+      + renderSection("sec:toAdd", "To add", toAdd.length, addHtml)
+      + renderSection("sec:toReview", "To review", mineReview.length, reviewHtml)
       + othersSection
       + `</div>`;
   }
 
   function trackFold(key, isOpen) {
-    if (!key) { return; }
+    if (typeof key !== "string" || !key) { return; }
+    if (key.startsWith("sec:")) {
+      if (isOpen) { closedSections.delete(key); } else { closedSections.add(key); }
+      return;
+    }
     if (isOpen) { openFolds.add(key); } else { openFolds.delete(key); }
   }
 
