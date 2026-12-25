@@ -319,7 +319,7 @@ window.TeamGitNow = function (v) {
     const status = str(c.status);
     const purpose = str(c.purpose);
     const meta = [
-      sinceStr ? `since ${sinceStr}` : "",
+      sinceStr && !(kind === "claimed" && days === 0) ? `since ${sinceStr}` : "",
       owner ? `by ${owner}` : "",
       kind === "paused" && pausedUntil ? `paused until ${pausedUntil}` : "",
       kind === "wait" && waitsUntil ? `waits until ${waitsUntil}` : "",
@@ -405,7 +405,10 @@ window.TeamGitNow = function (v) {
     const toAdd = arr(secs.toAdd);
 
     const reviewAll = arr(secs.toReview);
-    const mineReview = reviewAll.filter((c) => c && !c.folded);
+    // the claimed jobs that are not on their agent's session's card, which TruVist marks as a group of their own
+    const isClaimed = (c) => c.group === "claimed" && !c.folded;
+    const mineReview = reviewAll.filter((c) => c && !c.folded && !isClaimed(c));
+    const claimedReview = reviewAll.filter((c) => c && isClaimed(c));
     const pausedReview = reviewAll.filter((c) => c && c.folded);
 
     const othersAll = arr(secs.othersToReview);
@@ -448,6 +451,7 @@ window.TeamGitNow = function (v) {
     const reviewHtml = (mineReview.length
       ? `<ul class="now-list">${mineReview.map((c) => renderReviewItem(c, nowMs, "mine")).join("")}</ul>`
       : `<p class="muted">No job waits for review.</p>`)
+      + renderFold("claimed", "Claimed jobs", claimedReview.map((c) => renderReviewItem(c, nowMs, "claimed")).join(""), claimedReview.length)
       + renderFold("paused", "Paused", pausedReview.map((c) => renderReviewItem(c, nowMs, "paused")).join(""), pausedReview.length);
 
     const othersBody = (othersReview.length
