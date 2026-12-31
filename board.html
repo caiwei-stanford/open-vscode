@@ -604,7 +604,7 @@ th.good-col { width: 32%; }
   }
 
   function repoFileUrl(teamGit, rel, isFolder) {
-    if (!teamGit || !teamGit.webBase || !rel) { return null; }
+    if (!teamGit || !/^https?:\/\/[^/\\]/i.test(String(teamGit.webBase || "")) || !rel) { return null; }
     const clean = rel.replace(/^\/+/, "").replace(/\/+$/, "");
     const gitlab = teamGit.provider === "gitlab" || /gitlab/i.test(teamGit.webBase);
     const branch = encodeURIComponent(teamGit.branch || "main");
@@ -1583,7 +1583,7 @@ th.good-col { width: 32%; }
   function tasksView() {
     if (tasksMod === undefined) {
       tasksMod = typeof window.TeamGitTasks === "function" ? window.TeamGitTasks({
-        state, render, esc, toast, decodeBase64Utf8, getToken,
+        state, render, esc, toast, decodeBase64Utf8, getToken, repoFileUrl,
       }) : null;
     }
     return tasksMod;
