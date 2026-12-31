@@ -1,5 +1,5 @@
-// The Now tab of the team-git web view (job 00056): index.html loads this file if present and passes its helpers.
-// Kept apart from index.html so index.html stays under 100 KB; without this file, the page has no Now tab.
+// The Now tab of the team-git web view (jobs 00056 and 00061): index.html loads this file if present and passes its
+// helpers. Kept apart from index.html so index.html stays under 100 KB; without this file, the page has no Now tab.
 // Reads the minimal JSON snapshot published by TruVist to refs/truvist/now (now.json), keeps it in memory only,
 // renders every snapshot string strictly as escaped plain text, and updates on page load or when Refresh is pressed.
 window.TeamGitNow = function (v) {
@@ -13,25 +13,33 @@ window.TeamGitNow = function (v) {
   const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
   const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
   const GH_REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
+  const CLAIMED_COLOR = "#2563EB";
+  const JOB_CLAIMED_RE = /,\s*job claimed$/i;
+  const JOB_PLACED_RE = /,\s*job (in [^,]+)$/i;
   const ALLOWED_STATES = new Set(["asks", "done", "tool", "runs", "error", "interrupted", "stopped", "working"]);
-  const SECTION_KEYS = ["sec:working", "sec:needsYou", "sec:toAdd", "sec:toReview", "sec:othersToReview"];
+  const KNOWN_SECTIONS = new Set(["working", "needsYou", "toAdd", "toReview", "othersToReview"]);
+  const DEFAULT_SECTION_KEYS = ["sec:working", "sec:needsYou", "sec:toAdd", "sec:toReview", "sec:othersToReview"];
+  // State labels and descriptions aligned with TruVist src/inbox.js.
   const STATE_META = Object.assign(Object.create(null), {
-    asks: {label: "asks", title: "Waiting for your answer"},
-    done: {label: "done", title: "Turn finished"},
-    tool: {label: "waits for permission", title: "Waiting on a quick tool call or permission"},
-    runs: {label: "waits on a run", title: "Waiting on a long-running command or agent"},
-    error: {label: "error", title: "Stopped on an error"},
-    interrupted: {label: "interrupted", title: "Turn was interrupted"},
-    stopped: {label: "stopped midway", title: "Quiet for over 10 minutes without finishing"},
-    working: {label: "working", title: "Active now"},
+    asks: {label: "asks", title: "The agent ended its turn with a question, or with questions higher up in its message, or saying what it waits for from you, or asks in Claude Code's question box"},
+    done: {label: "done", title: "The agent ended its turn: read what it says, and answer if there is more to do"},
+    tool: {label: "waits for permission", title: "A quick tool call (an edit, a read, a fetch) has had no answer for over a minute and a half, or a command or an agent for over an hour: most likely a permission to give"},
+    runs: {label: "waits on a run", title: "A command or an agent has run for over a minute and a half with no result yet, or still runs in the background, for up to an hour after it started: most likely a long run; if it waits for your permission instead, open the session"},
+    error: {label: "error", title: "An error stopped the agent's turn"},
+    interrupted: {label: "interrupted", title: "The turn was interrupted, and waits for the next prompt"},
+    stopped: {label: "stopped midway", title: "The turn has been quiet for over ten minutes without ending: the window may have closed, or the session stopped"},
+    working: {label: "working", title: "Active in the last minutes"},
   });
   const str = (x) => (typeof x === "string" ? x : "");
+  const isObj = (x) => Boolean(x && typeof x === "object" && !Array.isArray(x));
 
   let refreshing = false;
   let lastError = "";
   let clickBound = false;
+  let renderedSectionKeys = DEFAULT_SECTION_KEYS.slice();
   const openFolds = new Set();
   const closedSections = new Set();
+  const openInfo = new Set();
 
   // Inject self-contained Now tab styles once (only when running in a browser DOM).
   function injectStyles() {
@@ -75,11 +83,26 @@ window.TeamGitNow = function (v) {
 }
 .now-sec[open] > summary.now-sec-head::before { content: "\\25BE"; }
 .now-sec-body { margin-top: 6px; }
+.now-info-btn {
+  flex: none; width: 22px; height: 22px; padding: 0; margin-left: 2px;
+  border-radius: 50%; border: 1px solid var(--border); background: transparent;
+  color: var(--muted); font-size: 0.78em; font-weight: 600; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.now-info-btn:hover, .now-info-btn[aria-expanded="true"] {
+  background: var(--badge-bg); color: var(--fg); border-color: var(--focus);
+}
+.now-hint {
+  margin: 0 0 8px; padding: 6px 9px; border-radius: 5px;
+  border-left: 2px solid var(--border); background: var(--bg-subtle);
+  font-size: 0.86em; color: var(--muted); line-height: 1.42; overflow-wrap: anywhere;
+}
+.now-fold > .now-hint { margin: 4px 0 6px; }
 .now-key {
   display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 2px 0 8px;
   font-size: 0.85em; color: var(--muted);
 }
-.now-key > span { display: inline-flex; align-items: center; gap: 5px; }
+.now-key > span { display: inline-flex; align-items: center; gap: 5px; cursor: help; }
 .now-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .now-item {
   display: flex; gap: 9px; align-items: flex-start; padding: 8px 10px; min-width: 0;
@@ -114,6 +137,13 @@ window.TeamGitNow = function (v) {
 .now-where { font-weight: 500; }
 .now-name { font-weight: 650; }
 .now-sub { font-size: 0.9em; color: var(--muted); }
+.now-state { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
+.now-job-line {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 7px;
+  font-size: 0.9em; min-width: 0;
+}
+.now-job-name { color: var(--fg); }
+.now-quiet { font-weight: 600; font-size: 0.9em; color: var(--fg); cursor: help; }
 .now-purpose { font-size: 0.9em; color: var(--muted); }
 .now-age {
   flex: none; min-width: 2.3em; padding: 1px 5px; border-radius: 4px; text-align: center;
@@ -134,8 +164,7 @@ window.TeamGitNow = function (v) {
   }
 
   function isValidSnapshot(obj) {
-    return Boolean(obj && typeof obj === "object" && !Array.isArray(obj)
-      && obj.version === 1 && obj.sections && typeof obj.sections === "object" && !Array.isArray(obj.sections));
+    return Boolean(isObj(obj) && obj.version === 1 && isObj(obj.sections));
   }
 
   // Relative duration in a few words, matching TruVist src/inbox.js.
@@ -170,6 +199,36 @@ window.TeamGitNow = function (v) {
     } catch (e) {
       return new Date(ms).toISOString();
     }
+  }
+
+  // Turns an unknown future group or section identifier (e.g. "wait_for_ci", "antigravitySessions") into plain words.
+  function formatLabel(raw) {
+    const clean = str(raw)
+      .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+      .replace(/[_-]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!clean) { return "Other"; }
+    return clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
+  }
+
+  // Splits TruVist's compound stateLabel (", job claimed" or ", job in To review / Paused / Wait for others")
+  // so line 1 stays clean and the job gets its own chip line below.
+  function parseStateLabel(rawLabel, fallback) {
+    const text = str(rawLabel).trim();
+    if (!text) { return {base: fallback, jobKind: "", place: ""}; }
+    if (JOB_CLAIMED_RE.test(text)) {
+      return {base: text.replace(JOB_CLAIMED_RE, "").trim() || fallback, jobKind: "claimed", place: ""};
+    }
+    const pm = JOB_PLACED_RE.exec(text);
+    if (pm) {
+      return {base: text.replace(JOB_PLACED_RE, "").trim() || fallback, jobKind: "placed", place: pm[1]};
+    }
+    return {base: text, jobKind: "", place: ""};
+  }
+
+  function jobHeading(job) {
+    return job.includes("; ") ? `Jobs ${job}` : `Job ${job}`;
   }
 
   // Fetches the latest snapshot JSON from GitHub (refs/truvist/now -> contents/now.json?ref=<sha>),
@@ -258,11 +317,42 @@ window.TeamGitNow = function (v) {
     return ALLOWED_STATES.has(st) ? `now-state-${st}` : "now-state-other";
   }
 
-  function renderSessionItem(c, nowMs, isWorking) {
-    if (!c || typeof c !== "object") { return ""; }
+  // Indexes review cards by teamGit + job so settled asking sessions under Finished can show the job's status chip.
+  function buildReviewIndex(reviewItems, othersItems) {
+    const idx = new Map();
+    for (const r of [...reviewItems, ...othersItems]) {
+      if (!isObj(r) || str(r.group).trim() === "claimed") { continue; }
+      const tg = str(r.teamGit).trim();
+      const job = str(r.job).trim();
+      const st = str(r.status).trim();
+      if (!tg || !job || !st) { continue; }
+      const col = HEX_RE.test(str(r.color)) ? str(r.color) : "#64748B";
+      const key = `${tg}\0${job}`;
+      if (!idx.has(key)) { idx.set(key, {status: st, color: col}); }
+    }
+    return idx;
+  }
+
+  function lookupReviewStatus(reviewIndex, teamGit, jobText) {
+    if (!reviewIndex || !jobText) { return null; }
+    const parts = jobText.split(/;\s*/).reverse();
+    for (const part of parts) {
+      const trimmed = part.trim();
+      if (!trimmed) { continue; }
+      const m = /^(.*?)\s+\(in\s+([^()]+)\)$/.exec(trimmed);
+      const targetTeam = m ? m[2].trim() : teamGit;
+      const targetJob = m ? m[1].trim() : trimmed;
+      const found = reviewIndex.get(`${targetTeam}\0${targetJob}`);
+      if (found) { return found; }
+    }
+    return null;
+  }
+
+  function renderSessionItem(c, nowMs, isWorking, reviewIndex, forHours) {
+    if (!isObj(c)) { return ""; }
     const st = str(c.state);
     const meta = (ALLOWED_STATES.has(st) && STATE_META[st]) || {label: st, title: ""};
-    const label = str(c.stateLabel) || meta.label;
+    const parsed = parseStateLabel(c.stateLabel, meta.label);
     const recent = Boolean(isWorking && c.recent);
     const sinceStr = str(c.since);
     const sinceMs = sinceStr ? Date.parse(sinceStr) : NaN;
@@ -272,13 +362,41 @@ window.TeamGitNow = function (v) {
     const teamGit = str(c.teamGit);
     const session = str(c.session);
     const job = str(c.job);
+    const tip = meta.title || parsed.base;
     const whereHtml = `<span class="now-where">${esc(teamGit)}</span>`;
     const nameHtml = session ? `<span class="now-name">${esc(session)}</span>` : "";
-    const stateParts = [label ? esc(label) : "", when ? esc(when) : ""].filter(Boolean).join(" · ");
-    const jobHtml = job ? `<div class="now-sub">Job ${esc(job)}</div>` : "";
+    const stateSpan = parsed.base ? `<span class="now-state" title="${esc(tip)}">${esc(parsed.base)}</span>` : "";
+    const stateParts = [stateSpan, when ? esc(when) : ""].filter(Boolean).join(" · ");
+
+    let jobHtml = "";
+    if (parsed.jobKind === "claimed") {
+      const claimedTip = `Its agent has claimed this job and is not working on it now. It stays on this card while this session is listed here; once quiet for ${forHours}, it moves to To review, under Claimed jobs`;
+      jobHtml = `<div class="now-job-line">`
+        + `<span title="${esc(claimedTip)}">${chip("claimed", CLAIMED_COLOR)}</span>`
+        + (job ? `<span class="now-job-name">${esc(jobHeading(job))}</span>` : "")
+        + `</div>`;
+    } else if (parsed.jobKind === "placed") {
+      const placedTip = "Its agent has given the job back, so its question waits with the job, not in Needs you";
+      const match = lookupReviewStatus(reviewIndex, teamGit, job);
+      if (match) {
+        jobHtml = `<div class="now-job-line">`
+          + `<span title="${esc(placedTip)}">${chip(match.status, match.color)}</span>`
+          + (job ? `<span class="now-job-name">${esc(jobHeading(job))}</span>` : "")
+          + `<span class="now-sub">${esc(parsed.place)}</span>`
+          + `</div>`;
+      } else {
+        jobHtml = `<div class="now-job-line">`
+          + `<span title="${esc(placedTip)}">${chip(parsed.place, "#64748B")}</span>`
+          + (job ? `<span class="now-job-name">${esc(jobHeading(job))}</span>` : "")
+          + `</div>`;
+      }
+    } else if (job) {
+      jobHtml = `<div class="now-sub">${esc(jobHeading(job))}</div>`;
+    }
+
     const cls = recent ? "now-item recent" : `now-item ${safeStateClass(st)}`;
     return `<li class="${cls}">`
-      + `<span class="now-dot" title="${esc(meta.title || label)}"></span>`
+      + `<span class="now-dot" title="${esc(tip)}"></span>`
       + `<div class="now-main">`
       + `<div class="now-line">${whereHtml}${nameHtml}${stateParts ? `<span class="now-sub">${stateParts}</span>` : ""}</div>`
       + jobHtml
@@ -286,7 +404,7 @@ window.TeamGitNow = function (v) {
   }
 
   function renderAddItem(c, nowMs) {
-    if (!c || typeof c !== "object") { return ""; }
+    if (!isObj(c)) { return ""; }
     const sinceStr = str(c.since);
     const sinceMs = sinceStr ? Date.parse(sinceStr) : NaN;
     const written = Number.isFinite(sinceMs) ? `written ${agoPhrase(sinceMs, nowMs)}` : "";
@@ -306,7 +424,7 @@ window.TeamGitNow = function (v) {
   }
 
   function renderReviewItem(c, nowMs, kind) {
-    if (!c || typeof c !== "object") { return ""; }
+    if (!isObj(c)) { return ""; }
     const sinceStr = str(c.since);
     const days = daysSinceDate(sinceStr, nowMs);
     const ageLabel = days == null ? "?" : `${days}d`;
@@ -316,28 +434,91 @@ window.TeamGitNow = function (v) {
     const owner = str(c.owner);
     const pausedUntil = str(c.pausedUntil);
     const waitsUntil = str(c.waitsUntil);
-    const status = str(c.status);
+    const rawStatus = str(c.status);
     const purpose = str(c.purpose);
+
+    const isClaimedCard = kind === "claimed";
+    const chipLabel = isClaimedCard && /^claimed\b/i.test(rawStatus) ? "claimed" : rawStatus;
+    const quietText = isClaimedCard
+      ? (days == null ? "quiet, with no date"
+        : days === 0 ? "last heard of today"
+        : `quiet for ${days} day${days === 1 ? "" : "s"}`)
+      : "";
+    const ageTip = isClaimedCard
+      ? (sinceStr ? `Its latest progress entry, or its status.md, is of ${sinceStr}` : "Neither its progress.md nor its status.md gives a date")
+      : (sinceStr ? `Its status.md dates it ${sinceStr}` : "Its status.md gives no date");
+    const quietTip = "Its agent has claimed it, and that agent's session is not listed above, or is there for another job. This card stays, however long the job is quiet, until the job is on that session's card, its status changes, or you set it aside";
+
     const meta = [
-      sinceStr && !(kind === "claimed" && days === 0) ? `since ${sinceStr}` : "",
+      !isClaimedCard && sinceStr ? `since ${sinceStr}` : "",
       owner ? `by ${owner}` : "",
-      kind === "paused" && pausedUntil ? `paused until ${pausedUntil}` : "",
-      kind === "wait" && waitsUntil ? `waits until ${waitsUntil}` : "",
+      pausedUntil ? `paused until ${pausedUntil}` : "",
+      waitsUntil ? `waits until ${waitsUntil}` : "",
     ].filter(Boolean).join(" · ");
+
     return `<li class="now-item">`
-      + `<span class="now-age" title="${esc(sinceStr ? `Since ${sinceStr}` : "No date")}">${esc(ageLabel)}</span>`
+      + `<span class="now-age" title="${esc(ageTip)}">${esc(ageLabel)}</span>`
       + `<div class="now-main">`
-      + `<div class="now-line"><span class="now-name">${esc(head)}</span>${chip(status, color)}`
+      + `<div class="now-line"><span class="now-name">${esc(head)}</span>${chip(chipLabel, color)}`
+      + (quietText ? `<span class="now-quiet" title="${esc(quietTip)}">${esc(quietText)}</span>` : "")
       + (meta ? `<span class="now-sub">${esc(meta)}</span>` : "")
       + `</div>`
       + (purpose ? `<div class="now-purpose">${esc(purpose)}</div>` : "")
       + `</div></li>`;
   }
 
+  // Fallback renderer for items in an unknown future section so newer snapshots never hide cards.
+  function renderGenericItem(c, nowMs, reviewIndex, forHours) {
+    if (!isObj(c)) { return ""; }
+    if (str(c.state) || str(c.stateLabel)) {
+      return renderSessionItem(c, nowMs, false, reviewIndex, forHours);
+    }
+    if (str(c.status)) {
+      return renderReviewItem(c, nowMs, "extra");
+    }
+    if (str(c.title) || str(c.session)) {
+      return renderAddItem(c, nowMs);
+    }
+    let parts = [str(c.teamGit), str(c.name), str(c.label), str(c.job), str(c.purpose), str(c.since)].map((s) => s.trim()).filter(Boolean);
+    if (!parts.length) {
+      parts = Object.values(c).map(str).map((s) => s.trim()).filter(Boolean);
+    }
+    if (!parts.length) { return ""; }
+    return `<li class="now-item"><div class="now-main"><div class="now-line"><span class="now-name">${esc(parts[0])}</span>`
+      + (parts.length > 1 ? `<span class="now-sub">${esc(parts.slice(1).join(" · "))}</span>` : "")
+      + `</div></div></li>`;
+  }
+
+  // Collects items with unknown group names into ordered [groupName, items] pairs without touching Object.prototype.
+  function groupByExtra(items) {
+    const groups = new Map();
+    for (const c of items) {
+      const g = str(c.group).trim();
+      if (!g) { continue; }
+      if (!groups.has(g)) { groups.set(g, []); }
+      groups.get(g).push(c);
+    }
+    return [...groups.entries()];
+  }
+
   function renderKey(items) {
-    const present = Object.keys(STATE_META).filter((k) => items.some((x) => x && x.state === k));
-    if (!present.length) { return ""; }
-    return `<div class="now-key">${present.map((k) => `<span class="${safeStateClass(k)}"><span class="now-dot"></span>${esc(STATE_META[k].label)}</span>`).join("")}</div>`;
+    const seen = new Map();
+    for (const k of Object.keys(STATE_META)) {
+      if (items.some((x) => isObj(x) && x.state === k)) {
+        seen.set(k, {cls: safeStateClass(k), label: STATE_META[k].label, title: STATE_META[k].title});
+      }
+    }
+    // Include unknown future states present in the snapshot so they are never invisible in the key.
+    for (const x of items) {
+      if (!isObj(x)) { continue; }
+      const st = str(x.state).trim();
+      if (!st || seen.has(st)) { continue; }
+      const parsed = parseStateLabel(x.stateLabel, st);
+      const lbl = parsed.base || st;
+      seen.set(st, {cls: safeStateClass(st), label: lbl, title: lbl});
+    }
+    if (!seen.size) { return ""; }
+    return `<div class="now-key">${[...seen.values()].map((m) => `<span class="${m.cls}" title="${esc(m.title)}"><span class="now-dot"></span>${esc(m.label)}</span>`).join("")}</div>`;
   }
 
   function bindActions() {
@@ -346,34 +527,60 @@ window.TeamGitNow = function (v) {
     if (!app || typeof app.addEventListener !== "function") { return; }
     clickBound = true;
     app.addEventListener("click", (ev) => {
+      if (state.tab !== "now") { return; }
+      const infoBtn = ev.target && typeof ev.target.closest === "function" ? ev.target.closest("[data-now-info]") : null;
+      if (infoBtn) {
+        if (typeof ev.preventDefault === "function") { ev.preventDefault(); }
+        if (typeof ev.stopPropagation === "function") { ev.stopPropagation(); }
+        const key = infoBtn.dataset ? infoBtn.dataset.nowInfo : "";
+        if (key) {
+          if (openInfo.has(key) && !closedSections.has(key)) {
+            openInfo.delete(key);
+          } else {
+            openInfo.add(key);
+            closedSections.delete(key);
+          }
+          render();
+        }
+        return;
+      }
       const btn = ev.target && typeof ev.target.closest === "function" ? ev.target.closest("[data-now-action]") : null;
-      if (!btn || state.tab !== "now") { return; }
+      if (!btn) { return; }
       const act = btn.dataset ? btn.dataset.nowAction : "";
       if (act === "expand") {
         closedSections.clear();
         render();
       } else if (act === "collapse") {
-        SECTION_KEYS.forEach((k) => closedSections.add(k));
+        renderedSectionKeys.forEach((k) => closedSections.add(k));
         openFolds.clear();
+        openInfo.clear();
         render();
       }
     });
   }
 
-  function renderFold(key, label, itemsHtml, count) {
+  function renderFold(key, label, itemsHtml, count, hint) {
     if (!count) { return ""; }
     const isOpen = openFolds.has(key) ? " open" : "";
+    const titleAttr = hint ? ` title="${esc(hint)}"` : "";
+    const hintHtml = hint ? `<p class="now-hint">${esc(hint)}</p>` : "";
     return `<details class="now-fold" data-now-fold="${esc(key)}"${isOpen}>`
-      + `<summary><strong>${esc(label)}</strong> <span class="count">${count}</span></summary>`
+      + `<summary${titleAttr}><strong>${esc(label)}</strong> <span class="count">${count}</span></summary>`
+      + hintHtml
       + `<ul class="now-list">${itemsHtml}</ul></details>`;
   }
 
-  function renderSection(key, title, count, bodyHtml) {
+  function renderSection(key, title, count, bodyHtml, hint) {
     const isOpen = closedSections.has(key) ? "" : " open";
+    const infoOpen = Boolean(hint && !closedSections.has(key) && openInfo.has(key));
+    const infoBtn = hint
+      ? `<button type="button" class="now-info-btn" data-now-info="${esc(key)}" aria-expanded="${infoOpen ? "true" : "false"}" aria-label="About ${esc(title)}" title="${esc(hint)}">?</button>`
+      : "";
+    const hintHtml = infoOpen ? `<p class="now-hint">${esc(hint)}</p>` : "";
     return `<details class="now-sec" data-now-fold="${esc(key)}"${isOpen}>`
       + `<summary class="now-sec-head"><span class="now-sec-title" role="heading" aria-level="2">${esc(title)}</span>`
-      + ` <span class="count">${count}</span></summary>`
-      + `<div class="now-sec-body">${bodyHtml}</div>`
+      + ` <span class="count">${count}</span>${infoBtn}</summary>`
+      + `<div class="now-sec-body">${hintHtml}${bodyHtml}</div>`
       + `</details>`;
   }
 
@@ -393,27 +600,48 @@ window.TeamGitNow = function (v) {
       ? "over 10 min ago"
       : agoPhrase(genMs, nowMs);
 
+    const hoursRaw = Number(snap.hours);
+    const hours = Number.isFinite(hoursRaw) && hoursRaw > 0 ? Math.max(1, Math.min(24 * 14, Math.round(hoursRaw))) : 24;
+    const lastHours = hours === 1 ? "hour" : `${hours} hours`;
+    const forHours = hours === 1 ? "an hour" : `${hours} hours`;
+
     const secs = snap.sections || {};
-    const workingAll = arr(secs.working);
-    const activeWorking = workingAll.filter((c) => c && !c.recent);
-    const recentWorking = workingAll.filter((c) => c && c.recent);
 
-    const needsAll = arr(secs.needsYou);
-    const pressing = needsAll.filter((c) => c && !c.folded);
-    const finished = needsAll.filter((c) => c && c.folded);
+    const workingAll = arr(secs.working).filter(isObj);
+    const workingExtraItems = workingAll.filter((c) => str(c.group).trim());
+    const workingPlain = workingAll.filter((c) => !str(c.group).trim());
+    const activeWorking = workingPlain.filter((c) => !c.recent);
+    const recentWorking = workingPlain.filter((c) => c.recent);
 
-    const toAdd = arr(secs.toAdd);
+    const needsAll = arr(secs.needsYou).filter(isObj);
+    const needsExtraItems = needsAll.filter((c) => str(c.group).trim());
+    const needsPlain = needsAll.filter((c) => !str(c.group).trim());
+    const pressing = needsPlain.filter((c) => !c.folded);
+    const finished = needsPlain.filter((c) => c.folded);
 
-    const reviewAll = arr(secs.toReview);
-    // the claimed jobs that are not on their agent's session's card, which TruVist marks as a group of their own
-    const isClaimed = (c) => c.group === "claimed" && !c.folded;
-    const mineReview = reviewAll.filter((c) => c && !c.folded && !isClaimed(c));
-    const claimedReview = reviewAll.filter((c) => c && isClaimed(c));
-    const pausedReview = reviewAll.filter((c) => c && c.folded);
+    const addAll = arr(secs.toAdd).filter(isObj);
+    const addExtraItems = addAll.filter((c) => str(c.group).trim());
+    const addPlain = addAll.filter((c) => !str(c.group).trim());
+    const toAdd = addPlain.filter((c) => !c.folded);
+    const foldedAdd = addPlain.filter((c) => c.folded);
 
-    const othersAll = arr(secs.othersToReview);
-    const othersReview = othersAll.filter((c) => c && !c.folded);
-    const waitReview = othersAll.filter((c) => c && c.folded);
+    const reviewAll = arr(secs.toReview).filter(isObj);
+    // Claimed jobs not on their session's card are marked group: "claimed"; any other non-empty group goes to a fold of its own.
+    const isClaimedGroup = (c) => str(c.group).trim() === "claimed" && !(c.folded && str(c.pausedUntil));
+    const isOtherGroup = (c) => { const g = str(c.group).trim(); return Boolean(g && g !== "claimed"); };
+    const claimedReview = reviewAll.filter(isClaimedGroup);
+    const reviewExtraItems = reviewAll.filter(isOtherGroup);
+    const reviewPlain = reviewAll.filter((c) => !isClaimedGroup(c) && !isOtherGroup(c));
+    const mineReview = reviewPlain.filter((c) => !c.folded);
+    const pausedReview = reviewPlain.filter((c) => c.folded);
+
+    const othersAll = arr(secs.othersToReview).filter(isObj);
+    const othersExtraItems = othersAll.filter((c) => str(c.group).trim());
+    const othersPlain = othersAll.filter((c) => !str(c.group).trim());
+    const othersReview = othersPlain.filter((c) => !c.folded);
+    const waitReview = othersPlain.filter((c) => c.folded);
+
+    const reviewIndex = buildReviewIndex(reviewAll, othersAll);
 
     const staleBanner = stale
       ? `<div class="now-stale" role="alert"><strong>Out of date:</strong> `
@@ -435,49 +663,116 @@ window.TeamGitNow = function (v) {
       + `</div>`
       + `</div>`;
 
-    const workingHtml = (activeWorking.length || recentWorking.length)
-      ? `<ul class="now-list">${[...activeWorking, ...recentWorking].map((c) => renderSessionItem(c, nowMs, true)).join("")}</ul>`
-      : `<p class="muted">No session is working now, or was in the last half hour.</p>`;
+    const workingExtraFolds = groupByExtra(workingExtraItems)
+      .map(([g, list]) => renderFold(`extra:working:${g}`, formatLabel(g), list.map((c) => renderSessionItem(c, nowMs, true, reviewIndex, forHours)).join(""), list.length))
+      .join("");
+    const workingHtml = ((activeWorking.length || recentWorking.length)
+      ? `<ul class="now-list">${[...activeWorking, ...recentWorking].map((c) => renderSessionItem(c, nowMs, true, reviewIndex, forHours)).join("")}</ul>`
+      : `<p class="muted">No session is working now, or was in the last half hour.</p>`)
+      + workingExtraFolds;
 
+    const needsExtraFolds = groupByExtra(needsExtraItems)
+      .map(([g, list]) => renderFold(`extra:needsYou:${g}`, formatLabel(g), list.map((c) => renderSessionItem(c, nowMs, false, reviewIndex, forHours)).join(""), list.length))
+      .join("");
+    const finishedHint = `Ended their turn with no question, or with one on a job given back for review, and hold no active claimed job. Each leaves once given a new prompt or after ${forHours} quiet.`;
     const needsHtml = (pressing.length
-      ? `<ul class="now-list">${pressing.map((c) => renderSessionItem(c, nowMs, false)).join("")}</ul>`
+      ? `<ul class="now-list">${pressing.map((c) => renderSessionItem(c, nowMs, false, reviewIndex, forHours)).join("")}</ul>`
       : `<p class="muted">No session waits for you.</p>`)
-      + renderFold("finished", "Finished", finished.map((c) => renderSessionItem(c, nowMs, false)).join(""), finished.length);
+      + renderFold("finished", "Finished", finished.map((c) => renderSessionItem(c, nowMs, false, reviewIndex, forHours)).join(""), finished.length, finishedHint)
+      + needsExtraFolds;
 
-    const addHtml = toAdd.length
+    const addExtraFolds = groupByExtra(addExtraItems)
+      .map(([g, list]) => renderFold(`extra:toAdd:${g}`, formatLabel(g), list.map((c) => renderAddItem(c, nowMs)).join(""), list.length))
+      .join("");
+    const addHtml = (toAdd.length
       ? `<ul class="now-list">${toAdd.map((c) => renderAddItem(c, nowMs)).join("")}</ul>`
-      : `<p class="muted">No prompt waits to be given.</p>`;
+      : `<p class="muted">No prompt waits to be given.</p>`)
+      + renderFold("extra:toAdd:more", "More", foldedAdd.map((c) => renderAddItem(c, nowMs)).join(""), foldedAdd.length)
+      + addExtraFolds;
 
+    const claimedHint = "Your agents' claimed jobs whose session is not listed above (or holds another job), longest quiet first. Each stays, however long quiet, until on its session's card, its status changes, or you set it aside in VS Code.";
+    const pausedHint = "Jobs you paused as not a priority now, soonest back first. Each returns after 30 days (or earlier if a claimed job's status changes).";
+    const reviewExtraFolds = groupByExtra(reviewExtraItems)
+      .map(([g, list]) => renderFold(`extra:toReview:${g}`, formatLabel(g), list.map((c) => renderReviewItem(c, nowMs, "extra")).join(""), list.length))
+      .join("");
     const reviewHtml = (mineReview.length
       ? `<ul class="now-list">${mineReview.map((c) => renderReviewItem(c, nowMs, "mine")).join("")}</ul>`
       : `<p class="muted">No job waits for review.</p>`)
-      + renderFold("claimed", "Claimed jobs", claimedReview.map((c) => renderReviewItem(c, nowMs, "claimed")).join(""), claimedReview.length)
-      + renderFold("paused", "Paused", pausedReview.map((c) => renderReviewItem(c, nowMs, "paused")).join(""), pausedReview.length);
+      + renderFold("claimed", "Claimed jobs", claimedReview.map((c) => renderReviewItem(c, nowMs, "claimed")).join(""), claimedReview.length, claimedHint)
+      + renderFold("paused", "Paused", pausedReview.map((c) => renderReviewItem(c, nowMs, "paused")).join(""), pausedReview.length, pausedHint)
+      + reviewExtraFolds;
 
+    const waitHint = "Jobs set to wait for someone else to take them up. Each returns once its status or latest progress entry changes, or after 7 days.";
+    const othersExtraFolds = groupByExtra(othersExtraItems)
+      .map(([g, list]) => renderFold(`extra:othersToReview:${g}`, formatLabel(g), list.map((c) => renderReviewItem(c, nowMs, "extra")).join(""), list.length))
+      .join("");
+    const othersOwners = [...new Set(othersReview.map((r) => str(r.owner).trim()).filter(Boolean))].join(", ");
+    const othersHint = `${othersReview.length
+      ? `Jobs whose agent is another human's${othersOwners ? ` (${othersOwners})` : ""}, for them to review.`
+      : "No job of another human's agent waits for review."}${waitReview.length ? " Folded below: jobs set to wait for others." : ""}`;
     const othersBody = (othersReview.length
       ? `<ul class="now-list">${othersReview.map((c) => renderReviewItem(c, nowMs, "others")).join("")}</ul>`
       : `<p class="muted">No job of another human's agent waits for review.</p>`)
-      + renderFold("wait", "Wait for others", waitReview.map((c) => renderReviewItem(c, nowMs, "wait")).join(""), waitReview.length);
+      + renderFold("wait", "Wait for others", waitReview.map((c) => renderReviewItem(c, nowMs, "wait")).join(""), waitReview.length, waitHint)
+      + othersExtraFolds;
 
-    const othersSection = (othersReview.length || waitReview.length)
-      ? renderSection("sec:othersToReview", "Others' jobs to review", othersReview.length, othersBody)
-      : "";
+    const workingHint = `Sessions at work: active in the last 10 min, or waiting on a long run${recentWorking.length
+      ? `; then, in grey, the ${recentWorking.length === 1 ? "one" : recentWorking.length} active in the last half hour that ${recentWorking.length === 1 ? "is" : "are"} not working now, with ${recentWorking.length === 1 ? "its" : "their"} state`
+      : ""}.`;
+    const needsHint = `Claude Code sessions active in the last ${lastHours} whose agent stopped for you, longest waiting first. Each leaves once it works again or after ${forHours} quiet. A claimed job stays on its session's card; claimed jobs without a session here are in To review. Antigravity's conversations are not read.`;
+    const addHint = "Prompts agents wrote for you to give to a session, oldest first. Each leaves once sent in that session (or marked done in VS Code).";
+    const reviewTailNames = [
+      claimedReview.length ? "claimed jobs not on their session's card above" : "",
+      pausedReview.length ? "paused jobs" : "",
+    ].filter(Boolean).join(", and ");
+    const reviewHint = `Your partially finished or needs-a-human jobs across tracked team-gits, oldest first.${reviewTailNames ? ` Folded below: ${reviewTailNames}.` : ""}`;
+
+    const sectionKeys = ["sec:working", "sec:needsYou", "sec:toAdd", "sec:toReview"];
+    let othersSection = "";
+    if (othersAll.length) {
+      sectionKeys.push("sec:othersToReview");
+      othersSection = renderSection("sec:othersToReview", "Others' jobs to review", othersReview.length, othersBody, othersHint);
+    }
+
+    // Any unknown future top-level section array in snapshot.sections is still rendered so nothing is hidden.
+    let extraSectionsHtml = "";
+    for (const secName of Object.keys(secs)) {
+      if (KNOWN_SECTIONS.has(secName) || !Array.isArray(secs[secName])) { continue; }
+      const items = secs[secName].filter(isObj);
+      if (!items.length) { continue; }
+      const secKey = `sec:extra:${secName}`;
+      sectionKeys.push(secKey);
+      const grouped = items.filter((c) => str(c.group).trim());
+      const plain = items.filter((c) => !str(c.group).trim());
+      const mainItems = plain.filter((c) => !c.folded);
+      const foldedItems = plain.filter((c) => c.folded);
+      const mainHtml = mainItems.length
+        ? `<ul class="now-list">${mainItems.map((c) => renderGenericItem(c, nowMs, reviewIndex, forHours)).join("")}</ul>`
+        : "";
+      const foldedHtml = renderFold(`extra:${secName}:more`, "More", foldedItems.map((c) => renderGenericItem(c, nowMs, reviewIndex, forHours)).join(""), foldedItems.length);
+      const groupedHtml = groupByExtra(grouped)
+        .map(([g, list]) => renderFold(`extra:${secName}:${g}`, formatLabel(g), list.map((c) => renderGenericItem(c, nowMs, reviewIndex, forHours)).join(""), list.length))
+        .join("");
+      extraSectionsHtml += renderSection(secKey, formatLabel(secName), mainItems.length || items.length, mainHtml + foldedHtml + groupedHtml);
+    }
+    renderedSectionKeys = sectionKeys;
 
     return `<div class="now-wrap">`
       + staleBanner
       + bar
-      + renderSection("sec:working", "Working", activeWorking.length, workingHtml)
-      + renderSection("sec:needsYou", "Needs you", pressing.length, renderKey(needsAll) + needsHtml)
-      + renderSection("sec:toAdd", "To add", toAdd.length, addHtml)
-      + renderSection("sec:toReview", "To review", mineReview.length, reviewHtml)
+      + renderSection("sec:working", "Working", activeWorking.length, workingHtml, workingHint)
+      + renderSection("sec:needsYou", "Needs you", pressing.length, renderKey(needsAll) + needsHtml, needsHint)
+      + renderSection("sec:toAdd", "To add", toAdd.length, addHtml, addHint)
+      + renderSection("sec:toReview", "To review", mineReview.length, reviewHtml, reviewHint)
       + othersSection
+      + extraSectionsHtml
       + `</div>`;
   }
 
   function trackFold(key, isOpen) {
     if (typeof key !== "string" || !key) { return; }
     if (key.startsWith("sec:")) {
-      if (isOpen) { closedSections.delete(key); } else { closedSections.add(key); }
+      if (isOpen) { closedSections.delete(key); } else { closedSections.add(key); openInfo.delete(key); }
       return;
     }
     if (isOpen) { openFolds.add(key); } else { openFolds.delete(key); }

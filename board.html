@@ -304,6 +304,8 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
 .num-col { width: 22%; min-width: 9em; }
 .stat-col { width: 8em; }
 .agent-col { width: 10em; }
+th.good-col { width: 32%; }
+.good-line { display: none; margin-top: 4px; color: var(--muted); }
 
 /* Rendered Markdown */
 .md { overflow-wrap: anywhere; }
@@ -335,6 +337,10 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
 }
 .form-row input:focus, .form-row select:focus { outline: 1px solid var(--focus); border-color: var(--focus); }
 .form-grid { display: grid; grid-template-columns: 140px 1fr; gap: 10px; }
+@media (max-width: 720px) {
+  .good-col { display: none; }
+  .good-line { display: block; }
+}
 @media (max-width: 520px) {
   .form-grid { grid-template-columns: 1fr; }
   .wrap { padding: 10px 12px 28px; }
@@ -895,7 +901,7 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
       if (!t.header.length || plain(t.header[0]).toLowerCase() !== "agent") { continue; }
       const lowH2 = (t.h2 || "").toLowerCase();
       const st = lowH2.includes("retired") ? "retired" : (lowH2.includes("active") ? "active" : "other");
-      const cA = colIdx(t.header, ["agent"], 0), cP = colIdx(t.header, ["purpose"], 1), cM = colIdx(t.header, ["mode"], 2), cS = colIdx(t.header, ["since"], 3);
+      const cA = colIdx(t.header, ["agent"], 0), cP = colIdx(t.header, ["purpose"], 1), cG = colIdx(t.header, ["good for"], -1), cM = colIdx(t.header, ["mode"], 2), cS = colIdx(t.header, ["since"], 3);
       for (const row of t.rows) {
         const link = parseLink(row[cA]);
         const id = link ? link.text : plain(row[cA]);
@@ -904,7 +910,7 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
         const mode = (badge ? badge.alt : plain(row[cM])).toLowerCase();
         const rel = link && link.href && !/^[a-z]+:/i.test(link.href) ? link.href.replace(/\/+$/, "") : `agents/${humanOf(id)}/${id}`;
         const entry = {
-          id, human: humanOf(id), purpose: plain(row[cP]), mode, modeColor: (badge && badge.color) || MODE_COLORS[mode] || null,
+          id, human: humanOf(id), purpose: plain(row[cP]), goodFor: cG < 0 ? null : plain(row[cG]), mode, modeColor: (badge && badge.color) || MODE_COLORS[mode] || null,
           since: plain(row[cS]), state: st, stateColor: STATE_COLORS[st] || null, rel, statusMd: null, purposeMd: null,
         };
         (st === "active" ? active : st === "retired" ? retired : other).push(entry);
@@ -1492,20 +1498,23 @@ tr.detail-row td { background: var(--bg-subtle); padding: 10px 14px; }
 
   function renderAgentsTab(d) {
     if (!d.agents.hasFile) { return `<p class="muted">This team-git has no AGENTS.md.</p>`; }
+    // What each agent is good for, where AGENTS.md has that column: a column of its own, or, on a narrow
+    // screen, a line under the purpose (the styles choose)
+    const good = [...d.agents.active, ...d.agents.retired].some((a) => a.goodFor != null);
     const tableFor = (list) => {
       if (!list.length) { return `<p class="muted">None.</p>`; }
-      return `<table class="grid"><thead><tr><th style="width:12em">Agent</th><th>Purpose</th><th style="width:7em">Mode</th><th style="width:8em">Since</th></tr></thead><tbody>`
+      return `<table class="grid"><thead><tr><th style="width:12em">Agent</th><th>Purpose</th>${good ? `<th class="good-col">Good for</th>` : ""}<th style="width:7em">Mode</th><th style="width:8em">Since</th></tr></thead><tbody>`
         + list.map((a) => {
           const open = state.openAgents.has(a.id);
           const myJobs = d.jobs.filter((j) => j.agent === a.id);
           const detail = open
-            ? `<tr class="detail-row"><td colspan="4">`
+            ? `<tr class="detail-row"><td colspan="${good ? 5 : 4}">`
               + (a.statusMd != null ? `<h4>status.md</h4><div class="md">${renderMarkdown(a.statusMd, a.rel)}</div>` : `<p class="muted small">Loading status.md…</p>`)
               + (a.purposeMd != null ? `<h4>purpose.md</h4><div class="md">${renderMarkdown(a.purposeMd, a.rel)}</div>` : "")
               + (myJobs.length ? `<h4>Jobs (${myJobs.length})</h4><ul>${myJobs.map((j) => `<li><a data-jump-job="${esc(j.id)}">${esc(j.number)} ${esc(j.shortName)}</a> ${chip(j.statusLabel, j.statusColor)}</li>`).join("")}</ul>` : "")
               + `</td></tr>`
             : "";
-          return `<tr class="row" data-toggle-agent="${esc(a.id)}"><td><strong>${esc(a.id)}</strong></td><td>${esc(a.purpose)}</td><td>${chip(a.mode, a.modeColor)}</td><td class="muted">${esc(a.since)}</td></tr>${detail}`;
+          return `<tr class="row" data-toggle-agent="${esc(a.id)}"><td><strong>${esc(a.id)}</strong></td><td>${esc(a.purpose)}${a.goodFor ? `<div class="good-line">Good for: ${esc(a.goodFor)}</div>` : ""}</td>${good ? `<td class="good-col">${esc(a.goodFor)}</td>` : ""}<td>${chip(a.mode, a.modeColor)}</td><td class="muted" style="white-space:nowrap">${esc(a.since)}</td></tr>${detail}`;
         }).join("")
         + `</tbody></table>`;
     };
