@@ -443,6 +443,7 @@ th.good-col { width: 32%; }
 
 <script src="data.js" onerror="void 0"></script>
 <script src="atlas.js" onerror="void 0"></script>
+<script src="tasks.js" onerror="void 0"></script>
 <script src="now.js" onerror="void 0"></script>
 <script>
 (function () {
@@ -466,7 +467,7 @@ th.good-col { width: 32%; }
 
   // The tab to open first: `tab=` in the URL, as `#repo=github:owner/repo&tab=agents`, `#tab=jobs` for a local page,
   // or `?tab=status`; Board when it is absent or unknown. The open tab is kept in the URL's hash as it changes.
-  const TAB_NAMES = ["board", "atlas", "now", "jobs", "agents", "messages", "status"];
+  const TAB_NAMES = ["board", "atlas", "tasks", "now", "jobs", "agents", "messages", "status"];
   function hashParts() {
     const hashRaw = window.location.hash.replace(/^#/, "");
     return hashRaw ? hashRaw.split("&").filter((p) => p) : [];
@@ -1111,6 +1112,7 @@ th.good-col { width: 32%; }
     }
 
     const nowPromise = trackedMd && nowView() ? nowView().fetchSnapshot(cfg).catch(() => null) : Promise.resolve(null);
+    const tasksPromise = tasksView() ? tasksView().fetchTasks(cfg, client).catch(() => null) : Promise.resolve(null);
 
     const {jobs, hubs} = parseJobsMd(jobsMd);
     const agents = parseAgentsMd(agentsMd);
@@ -1185,6 +1187,7 @@ th.good-col { width: 32%; }
       messages,
       atlas: trackedMd && atlas() ? atlas().atlasFromList(trackedMd) : null,
       now: await nowPromise,
+      ...((await tasksPromise) || {}),
     };
   }
 
@@ -1208,7 +1211,11 @@ th.good-col { width: 32%; }
     state.localFiles = files;
     state.docCache.clear();
     const now = new Date();
-    const [statusMd, agentsMd, messagesMd] = await Promise.all([read("STATUS.md"), read("AGENTS.md"), read("MESSAGES.md")]);
+    const [statusMd, agentsMd, messagesMd, tasksMd] = await Promise.all([
+      read("STATUS.md"), read("AGENTS.md"), read("MESSAGES.md"),
+      tasksView() ? read(tasksView().REL) : Promise.resolve(null),
+    ]);
+    const tasksFile = tasksMd != null && tasksView() ? files.get(tasksView().REL) : null;
     const {jobs, hubs} = parseJobsMd(jobsMd);
     const agents = parseAgentsMd(agentsMd);
     const messages = parseMessagesMd(messagesMd);
@@ -1252,6 +1259,7 @@ th.good-col { width: 32%; }
       jobs,
       agents,
       messages,
+      ...(tasksMd != null ? {tasksMd, tasksChanged: tasksFile && Number.isFinite(tasksFile.lastModified) ? Math.floor(tasksFile.lastModified / 1000) : null} : {}),
     };
   }
 
@@ -1266,7 +1274,10 @@ th.good-col { width: 32%; }
     state.api = null;
     state.localFiles = null;
     const now = new Date();
-    const [statusMd, agentsMd, messagesMd] = await Promise.all([read("STATUS.md"), read("AGENTS.md"), read("MESSAGES.md")]);
+    const [statusMd, agentsMd, messagesMd, tasksMd] = await Promise.all([
+      read("STATUS.md"), read("AGENTS.md"), read("MESSAGES.md"),
+      tasksView() ? read(tasksView().REL) : Promise.resolve(null),
+    ]);
     const {jobs, hubs} = parseJobsMd(jobsMd);
     const agents = parseAgentsMd(agentsMd);
     const messages = parseMessagesMd(messagesMd);
@@ -1298,6 +1309,7 @@ th.good-col { width: 32%; }
         unreadCount: messages.inbox.filter((m) => m.status === "new").length,
       },
       jobs, agents, messages,
+      ...(tasksMd != null ? {tasksMd, tasksChanged: null} : {}),
     };
   }
 
@@ -1566,6 +1578,17 @@ th.good-col { width: 32%; }
     return nowMod;
   }
 
+  // The Tasks tab, from tasks.js, given this page's helpers the first time it is needed; null without tasks.js
+  let tasksMod;
+  function tasksView() {
+    if (tasksMod === undefined) {
+      tasksMod = typeof window.TeamGitTasks === "function" ? window.TeamGitTasks({
+        state, render, esc, toast, decodeBase64Utf8, getToken,
+      }) : null;
+    }
+    return tasksMod;
+  }
+
   function renderWelcome(errMsg) {
     if (nowView()) { nowView().stopTimer(); }
     $("app").innerHTML = `<div class="panel">`
@@ -1598,8 +1621,10 @@ th.good-col { width: 32%; }
     }[d.source] || d.source;
     const canRefresh = d.source === "server" || d.source === "github-api" || d.source === "gitlab-api" || d.source === "relative-http";
     const hasAtlas = !!(d.atlas && atlas());
+    const hasTasks = !!(d.tasksMd != null && tasksView());
     const hasNow = !!(d.atlas && d.now && nowView() && nowView().isValidSnapshot(d.now));
     if (state.tab === "atlas" && !hasAtlas) { state.tab = "board"; }
+    if (state.tab === "tasks" && !hasTasks) { state.tab = "board"; }
     if (state.tab === "now" && !hasNow) { state.tab = "board"; }
     const fileTabs = [
       ["jobs", "JOBS", "JOBS.md"],
@@ -1612,11 +1637,13 @@ th.good-col { width: 32%; }
       + `<span class="spacer"></span>`
       + `<button type="button" data-tab="board" class="board-tab${state.tab === "board" ? " active" : ""}" title="A card for each job of ${esc(tg.shortName || tg.name)}, in a column per status">Board</button>`
       + (hasAtlas ? `<button type="button" data-tab="atlas" class="board-tab${state.tab === "atlas" ? " active" : ""}" title="A card for each project that ${esc(tg.shortName || tg.name)} oversees">Atlas</button>` : "")
+      + (hasTasks ? `<button type="button" data-tab="tasks" class="board-tab${state.tab === "tasks" ? " active" : ""}" title="View-only to-do lists from resources/tasks/TASKS.md">Tasks</button>` : "")
       + (hasNow ? `<button type="button" data-tab="now" class="board-tab${state.tab === "now" ? " active" : ""}" title="View-only snapshot of TruVist's Now tab">Now</button>` : "")
       + `</nav>`;
     let body = "";
     if (state.tab === "board") { body = renderBoardTab(d, now); }
     else if (state.tab === "atlas") { body = atlas().renderAtlasTab(d, now); }
+    else if (state.tab === "tasks") { body = tasksView().renderTasksTab(d, now); }
     else if (state.tab === "now") { body = nowView().renderNowTab(d, now); }
     else if (state.tab === "status") { body = renderStatusTab(d); }
     else if (state.tab === "jobs") { body = renderJobsTab(d); }
@@ -1915,6 +1942,10 @@ th.good-col { width: 32%; }
   async function refresh() {
     if (state.tab === "now" && nowView()) {
       await nowView().refreshNow(true);
+      return;
+    }
+    if (state.tab === "tasks" && tasksView()) {
+      await tasksView().refreshTasks(true);
       return;
     }
     if (state.api) {
